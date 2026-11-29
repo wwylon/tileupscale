@@ -548,7 +548,7 @@ def serve_cmd(host: str, port: int) -> None:
         from .server import run_server
     except ImportError as exc:
         raise click.ClickException(
-            "Server extras required: pip install 'upscale[server]'"
+            "Server extras required: pip install 'tileupscale[server]'"
         ) from exc
     try:
         run_server(host=host, port=port)
@@ -563,7 +563,7 @@ def mcp_cmd() -> None:
         from .mcp_server import run_stdio
     except ImportError as exc:
         raise click.ClickException(
-            "MCP extras required: pip install 'upscale[mcp]'"
+            "MCP extras required: pip install 'tileupscale[mcp]'"
         ) from exc
     run_stdio()
 
@@ -626,7 +626,7 @@ def ui_cmd(host: str, port: int, share: bool, gradio: bool) -> None:
         from .web import launch
     except ImportError as exc:
         raise click.ClickException(
-            "Gradio required: pip install 'upscale[ui]'"
+            "Gradio required: pip install 'tileupscale[ui]'"
         ) from exc
     launch(host=host, port=port, share=share)
 

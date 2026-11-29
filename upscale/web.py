@@ -1,7 +1,7 @@
 """Gradio web UI — thin wrapper over UpscaleConfig + engine.execute.
 
 Deprecated: ``upscale ui`` now redirects to ``upscale serve``. Pass
-``upscale ui --gradio`` (requires ``pip install upscale[ui]``) for this UI.
+``upscale ui --gradio`` (requires ``pip install tileupscale[ui]``) for this UI.
 """
 
 from __future__ import annotations

@@ -91,7 +91,7 @@ def main() -> None:
         import webview
     except ImportError as exc:
         raise SystemExit(
-            "Desktop extras required: pip install 'upscale[desktop,server]'\n"
+            "Desktop extras required: pip install 'tileupscale[desktop,server]'\n"
             f"({exc})"
         ) from exc
 

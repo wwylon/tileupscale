@@ -1,6 +1,6 @@
-# upscale
+# tileupscale
 
-> Local AI image upscale. Chains Real-ESRGAN (via spandrel) 4x passes to reach any target scale, with feather-blended overlapping tiles for seam-free output. CPU or NVIDIA GPU. Python package `upscale`, console script `upscale`.
+> Local AI image upscale. Chains Real-ESRGAN (via spandrel) 4x passes to reach any target scale, with feather-blended overlapping tiles for seam-free output. CPU or NVIDIA GPU. PyPI `tileupscale`; import and console script `upscale`. Homepage: https://tileupscale.dev/
 
 ## Docs
 

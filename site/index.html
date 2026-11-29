@@ -3,93 +3,299 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>upscale — local AI image upscaler</title>
-  <meta name="description" content="Local AI image upscaler: chains Real-ESRGAN passes to any target scale, with feather-blended tiles for seam-free output. CPU or GPU, CLI, web UI and MCP.">
-  <meta property="og:title" content="upscale — local AI image upscale">
-  <meta property="og:description" content="Chained Real-ESRGAN passes to any target scale, seam-free tiled output, runs on your own machine.">
-  <meta property="og:image" content="https://wwylon.github.io/upscale/social.jpg">
-  <meta property="og:url" content="https://wwylon.github.io/upscale/">
-  <link rel="canonical" href="https://wwylon.github.io/upscale/">
+  <title>tileupscale — local AI image upscaler</title>
+  <meta name="description" content="Local AI image upscaler: chains Real-ESRGAN passes to any target scale, with feather-blended tiles for seam-free output. CPU or GPU, CLI, web UI and MCP. Package and command: upscale.">
+  <meta property="og:title" content="tileupscale">
+  <meta property="og:description" content="Seam-free tiled AI upscale on your machine — chained Real-ESRGAN to any target scale.">
+  <meta property="og:image" content="https://tileupscale.dev/social.jpg">
+  <meta property="og:url" content="https://tileupscale.dev/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="tileupscale">
+  <meta name="twitter:description" content="Seam-free tiled AI upscale on your machine.">
+  <meta name="twitter:image" content="https://tileupscale.dev/social.jpg">
+  <link rel="canonical" href="https://tileupscale.dev/">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;550;650;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0f1419;
-      --fg: #e8eef2;
-      --muted: #9aa8b5;
-      --accent: #2ec4b6;
+      --bg: #0b1016;
+      --bg-elev: #121a22;
+      --fg: #eef3f7;
+      --muted: #8fa0b0;
+      --teal: #2ec4b6;
+      --teal-dim: #1a8f85;
+      --amber: #e9a821;
+      --line: #243040;
+      --hero-fade: linear-gradient(180deg, rgba(11, 16, 22, 0.35) 0%, rgba(11, 16, 22, 0.82) 55%, var(--bg) 100%);
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: "Segoe UI", system-ui, sans-serif;
+      font-family: Figtree, "Segoe UI", sans-serif;
+      font-weight: 400;
       background: var(--bg);
       color: var(--fg);
-      line-height: 1.5;
+      line-height: 1.55;
     }
-    main {
-      max-width: 920px;
+    a { color: var(--teal); }
+    code {
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-size: 0.92em;
+      background: var(--bg-elev);
+      padding: 0.12em 0.35em;
+      border-radius: 4px;
+    }
+
+    .hero-plane {
+      position: relative;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      overflow: hidden;
+      isolation: isolate;
+    }
+    .hero-plane::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -2;
+      background: url("hero.jpg") center / cover no-repeat;
+      transform: scale(1.04);
+      animation: hero-drift 28s ease-in-out infinite alternate;
+    }
+    .hero-plane::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--hero-fade);
+    }
+    @keyframes hero-drift {
+      from { transform: scale(1.04) translate3d(0, 0, 0); }
+      to { transform: scale(1.1) translate3d(-1.2%, -0.8%, 0); }
+    }
+
+    .hero-inner {
+      width: min(960px, 100%);
       margin: 0 auto;
-      padding: 2.5rem 1.25rem 4rem;
+      padding: 2rem 1.25rem 3.5rem;
     }
-    h1 {
+    .brand-name {
+      margin: 0 0 1.1rem;
+      font-family: Syne, Figtree, sans-serif;
+      font-weight: 800;
+      font-size: clamp(2rem, 5vw, 2.75rem);
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+      opacity: 0;
+      animation: rise 0.7s ease 0.1s forwards;
+    }
+    .brand-name span { color: var(--teal); }
+
+    .headline {
+      margin: 0 0 0.85rem;
+      font-family: Syne, Figtree, sans-serif;
+      font-weight: 700;
+      font-size: clamp(1.35rem, 3.2vw, 1.85rem);
+      letter-spacing: -0.02em;
+      max-width: 24ch;
+      opacity: 0;
+      animation: rise 0.7s ease 0.22s forwards;
+    }
+    .support {
+      margin: 0 0 1.6rem;
+      color: var(--muted);
+      font-size: 1.08rem;
+      max-width: 36rem;
+      opacity: 0;
+      animation: rise 0.7s ease 0.34s forwards;
+    }
+    .cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      opacity: 0;
+      animation: rise 0.7s ease 0.46s forwards;
+    }
+    .cta a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.7rem 1.15rem;
+      border-radius: 10px;
+      text-decoration: none;
+      font-weight: 650;
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+    }
+    .cta a:hover { transform: translateY(-2px); }
+    .cta .primary {
+      background: var(--teal);
+      color: #061214;
+    }
+    .cta .primary:hover { background: #3ad4c5; }
+    .cta .secondary {
+      background: rgba(18, 26, 34, 0.72);
+      color: var(--fg);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(6px);
+    }
+    .cta .secondary:hover { border-color: var(--teal-dim); }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .hero-plane::before { animation: none; }
+      .brand-name, .headline, .support, .cta {
+        opacity: 1;
+        animation: none;
+      }
+    }
+
+    .band {
+      width: min(960px, 100%);
+      margin: 0 auto;
+      padding: 0 1.25rem 4rem;
+    }
+    .band h2 {
       margin: 0 0 0.75rem;
-      font-size: 1.75rem;
+      font-family: Syne, Figtree, sans-serif;
+      font-weight: 700;
+      font-size: 1.35rem;
       letter-spacing: -0.02em;
     }
-    h1 span { color: var(--accent); }
-    .lead { color: var(--muted); max-width: 40rem; }
-    img.hero { width: 100%; height: auto; border-radius: 8px; margin: 1.5rem 0 0; }
-    ul { color: var(--muted); max-width: 40rem; padding-left: 1.2rem; }
-    pre {
-      background: #18202a;
-      padding: 0.9rem 1rem;
-      border-radius: 6px;
+    .band p {
+      margin: 0 0 1rem;
+      color: var(--muted);
+      max-width: 40rem;
+    }
+    .points {
+      list-style: none;
+      margin: 1.25rem 0 0;
+      padding: 0;
+      display: grid;
+      gap: 0.85rem;
+    }
+    .points li {
+      padding-left: 1.1rem;
+      border-left: 3px solid var(--teal-dim);
+      color: var(--fg);
+      max-width: 40rem;
+    }
+    .points li strong { font-weight: 650; }
+
+    .demo-wrap {
+      margin: 2rem 0 0;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--bg-elev);
+    }
+    .demo-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .demo-cap {
+      margin: 0;
+      padding: 0.65rem 0.9rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+      border-top: 1px solid var(--line);
+    }
+
+    pre.install {
+      margin: 1.5rem 0 0;
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0.95rem 1.1rem;
       overflow-x: auto;
       color: var(--fg);
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-size: 0.92rem;
+      line-height: 1.55;
     }
-    .cta { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: 0.75rem; }
-    .cta a {
-      color: var(--bg);
-      background: var(--accent);
-      text-decoration: none;
-      padding: 0.55rem 1rem;
-      border-radius: 6px;
-      font-weight: 600;
-    }
-    .cta a.secondary {
-      background: transparent;
-      color: var(--fg);
-      border: 1px solid var(--muted);
-    }
-    footer {
-      margin-top: 3rem;
-      font-size: 0.85rem;
+
+    .note {
+      margin-top: 2rem;
       color: var(--muted);
+      font-size: 0.95rem;
+      max-width: 42rem;
     }
-    footer a { color: var(--accent); }
+    .note a { color: var(--amber); }
+
+    footer {
+      width: min(960px, 100%);
+      margin: 0 auto;
+      padding: 1.25rem 1.25rem 3rem;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    footer a { color: var(--teal); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
-  <main>
-    <h1><span>upscale</span></h1>
-    <p class="lead">Upscale images to any target size on your own machine. Real-ESRGAN passes are chained to reach the scale you ask for, and overlapping tiles are feather-blended so large outputs have no seams.</p>
-    <img class="hero" src="hero.jpg" alt="upscale: a small image tile growing into a large, detailed image">
-    <ul>
-      <li>Exact scale (<code>--scale</code>) or target long edge in pixels (<code>--target-size</code>)</li>
-      <li>CPU or NVIDIA GPU; tile size picked from free VRAM</li>
-      <li>Swappable models: Real-ESRGAN family, HAT, SPAN and community weights</li>
-      <li>CLI, local web UI and job API, MCP tools for agents</li>
-      <li>No telemetry; models download once from their public hosts</li>
-    </ul>
-    <pre>pip install -e ".[server]"
+  <header class="hero-plane">
+    <div class="hero-inner">
+      <p class="brand-name">tile<span>upscale</span></p>
+      <h1 class="headline">Seam-free AI upscale on your machine</h1>
+      <p class="support">
+        Chained Real-ESRGAN passes to any target scale, with feather-blended overlapping tiles
+        so large outputs have no seams.
+      </p>
+      <div class="cta">
+        <a class="primary" href="https://github.com/wwylon/upscale#install">Install</a>
+        <a class="secondary" href="https://github.com/wwylon/upscale/blob/main/docs/cli.md">CLI reference</a>
+        <a class="secondary" href="https://pypi.org/project/tileupscale/">PyPI</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="band">
+    <section aria-labelledby="why-heading">
+      <h2 id="why-heading">Why tileupscale</h2>
+      <p>
+        Built for local CPU or NVIDIA GPU work — nothing leaves your machine except the
+        one-time model download.
+      </p>
+      <ul class="points">
+        <li><strong>Exact scale or long edge</strong> — <code>--scale</code> or <code>--target-size</code>; extra passes only when needed.</li>
+        <li><strong>Seam-free tiles</strong> — overlapping tiles are feather-blended; tile size follows free VRAM.</li>
+        <li><strong>Swappable models</strong> — Real-ESRGAN family, HAT, SPAN, community weights, or your own <code>.pth</code>.</li>
+        <li><strong>CLI, web UI, MCP</strong> — local job API and agent tools; no telemetry.</li>
+      </ul>
+      <div class="demo-wrap">
+        <img
+          src="https://raw.githubusercontent.com/wwylon/upscale/main/docs/assets/demo.gif"
+          width="960"
+          height="540"
+          alt="tileupscale: a small source image upscaled 4x with detail recovered">
+        <p class="demo-cap">Before/after — 160px source upscaled 4× on your machine.</p>
+      </div>
+      <pre class="install">pip install tileupscale
 upscale upscale input.png output.png --scale 4
 upscale serve</pre>
-    <div class="cta">
-      <a class="primary" href="https://github.com/wwylon/upscale#install">Install from GitHub</a>
-      <a class="secondary" href="https://github.com/wwylon/upscale/blob/main/docs/cli.md">CLI reference</a>
-    </div>
-    <footer>
-      MIT · <a href="https://github.com/wwylon/upscale">github.com/wwylon/upscale</a>
-    </footer>
+    </section>
+
+    <p class="note">
+      PyPI <strong>tileupscale</strong>; import and command stay
+      <code>upscale</code> (<a href="https://pypi.org/project/tileupscale/">PyPI</a>).
+      Not related to other projects named “upscaler” on GitHub or PyPI.
+    </p>
   </main>
+
+  <footer>
+    MIT · <a href="https://github.com/wwylon/upscale">github.com/wwylon/upscale</a>
+    · <a href="https://pypi.org/project/tileupscale/">PyPI</a>
+    · Mirror also at <a href="https://wwylon.github.io/upscale/">wwylon.github.io/upscale</a>
+  </footer>
 </body>
 </html>

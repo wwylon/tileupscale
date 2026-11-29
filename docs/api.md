@@ -72,7 +72,7 @@ Limits (env override): `UPSCALE_MAX_UPLOAD_BYTES`, `UPSCALE_MAX_QUEUE`, `UPSCALE
 ## MCP (stdio)
 
 ```bash
-pip install 'upscale[mcp]'
+pip install 'tileupscale[mcp]'
 upscale mcp
 ```
 

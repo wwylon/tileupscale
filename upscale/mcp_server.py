@@ -67,7 +67,7 @@ def _cfg(
 def build_mcp() -> Any:
     """Create and configure the FastMCP application (requires ``upscale[mcp]``)."""
     if FastMCP is None:
-        raise ImportError("Install MCP support: pip install 'upscale[mcp]'")
+        raise ImportError("Install MCP support: pip install 'tileupscale[mcp]'")
 
     mcp = FastMCP(
         "upscale",

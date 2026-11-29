@@ -20,12 +20,14 @@ DEFAULT_RELEASES_URL = os.environ.get("UPSCALE_RELEASES_URL", "").strip()
 
 
 def package_version() -> str:
-    try:
-        return metadata.version("upscale")
-    except metadata.PackageNotFoundError:
-        from . import __version__
+    for dist in ("tileupscale", "upscale"):
+        try:
+            return metadata.version(dist)
+        except metadata.PackageNotFoundError:
+            continue
+    from . import __version__
 
-        return __version__
+    return __version__
 
 
 def license_text() -> str:

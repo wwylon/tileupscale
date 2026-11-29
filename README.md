@@ -1,25 +1,27 @@
-# upscale
+# tileupscale
 
 [![CI](https://github.com/wwylon/upscale/actions/workflows/ci.yml/badge.svg)](https://github.com/wwylon/upscale/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wwylon/upscale)](https://github.com/wwylon/upscale/releases)
-[![PyPI](https://img.shields.io/pypi/v/upscale)](https://pypi.org/project/upscale/)
+[![PyPI](https://img.shields.io/pypi/v/tileupscale)](https://pypi.org/project/tileupscale/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Local AI image upscale. Chains Real-ESRGAN passes (via [spandrel](https://github.com/chaiNNer-org/spandrel)) to reach any target scale, with feather-blended overlapping tiles so large outputs have no seams. Runs on CPU or an NVIDIA GPU; nothing leaves your machine except the one-time model download.
 
-![upscale hero](docs/assets/hero.jpg)
+Homepage: [tileupscale.dev](https://tileupscale.dev/)
+
+![tileupscale hero](docs/assets/hero.jpg)
 
 ![Before/after: 160px source upscaled 4x](docs/assets/demo.gif)
 
-> Not related to other projects named "upscaler" on GitHub or PyPI. The package, the import name and the command are all `upscale`.
+> PyPI distribution **tileupscale**. Import and command stay `upscale`. Not related to other projects named "upscaler" on GitHub or PyPI.
 
 ## Install
 
 ```bash
-pip install upscale
-pip install "upscale[server]"   # web UI + job API
-pip install "upscale[mcp]"      # MCP tools for agents
-# or: pipx install upscale
+pip install tileupscale
+pip install "tileupscale[server]"   # web UI + job API
+pip install "tileupscale[mcp]"      # MCP tools for agents
+# or: pipx install tileupscale
 ```
 
 The pip install pulls PyTorch (large, slow first install). A PyTorch-free build exists only as the Windows desktop app (ONNX Runtime); see [docs/develop.md](docs/develop.md).
@@ -88,3 +90,12 @@ uv run python scripts/cpu_smoke.py
 GitHub Actions are disabled to save minutes; run the gate locally (or `workflow_dispatch` if re-enabled) before publish.
 
 MIT licensed. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## Verify
+
+```bash
+uv run pytest -q
+```
+
+Or: python -m manager verify upscale --tier prereq. Contract: [project.manifest.yaml](project.manifest.yaml).
+

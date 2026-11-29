@@ -6,6 +6,14 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-29
+
+### Changed
+
+- **PyPI distribution renamed to `tileupscale`** (`pip install tileupscale`). Import name and CLI command stay `upscale`. The old `upscale` PyPI name is no longer this project’s release channel.
+- Public brand and homepage: [tileupscale.dev](https://tileupscale.dev/) (GitHub Pages + custom domain when DNS is live).
+- Marketing `site/` landing rebuilt for the tileupscale name; canonicals and `CNAME` point at `tileupscale.dev`.
+
 ## [0.5.2] - 2026-11-22
 
 ### Changed
