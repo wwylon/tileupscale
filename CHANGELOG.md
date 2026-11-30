@@ -6,6 +6,32 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- In-app help (`docs/help/`, EN+PL) covers `watch`, face restore, `--bit-depth`, and `--export-tiles dzi`.
+
+## [0.7.2] - 2026-11-30
+
+### Added
+- `tileupscale watch IN OUT` — poll a folder for new images (same path as `batch`; `--once` for tests/cron).
+- `--face-restore` (GFPGAN via spandrel; opt-in `tileupscale[face]`).
+- `--bit-depth 8|16|auto` — uint16 BigTIFF output for print/archival.
+- `--export-tiles dzi` — Deep Zoom pyramid sidecar for huge outs.
+- Restricted Hugging Face Space scaffold under `spaces/tileupscale/`.
+- Landing page: Upscayl/ComfyUI comparison, JSON-LD `SoftwareApplication`, outcome-led hero/meta.
+
+### Changed
+- README / PyPI description / Web UI dropzone copy emphasize 16K+ BigTIFF, zero OOM, zero uploads.
+- `4xNomosUni_span_multijpg` SHA-256 pinned (no longer a PLACEHOLDER).
+
+## [0.7.1] - 2026-11-30
+
+### Fixed
+- Site: interface tabs (CLI / Python / Web UI / MCP) now switch panels.
+
+### Added
+- GPU memory presets from 2 GB to 80 GB, plus `cpu`: `--gpu 6gb` picks tile size, fp16 and device; `tileupscale presets gpus` lists them and marks the one that fits this machine. Also in the Web UI (Advanced › GPU memory preset) and `/api/presets` (`gpus`, `kind: "gpu"` in `/api/presets/apply`).
+- Clear notice in the CLI log and both Web UI views when no GPU is found: upscaling still works on the CPU, just much slower.
+
 ## [0.7.0] - 2026-11-30
 
 ### Changed

@@ -31,7 +31,10 @@ def apply_post_filters(img: np.ndarray, settings: FilterSettings) -> np.ndarray:
         out = _color_contrast(out, settings.color_contrast)
     if settings.grain > 0:
         out = _film_grain(out, settings.grain)
-    # face_restore intentionally unused until a restorer is registered
+    if settings.face_restore > 0:
+        from .face_restore import restore_faces
+
+        out = restore_faces(out, settings.face_restore)
     return out
 
 
@@ -52,7 +55,8 @@ def estimate_time_factor(settings: FilterSettings) -> float:
         f += 0.02 * settings.color_contrast
     if settings.halo_reduce > 0:
         f += 0.04 * settings.halo_reduce
-    # face_restore is a stub — do not inflate ETA until a restorer is wired.
+    if settings.face_restore > 0:
+        f += 0.25 * settings.face_restore
     return f
 
 
@@ -66,12 +70,12 @@ def any_pre_filters(settings: FilterSettings) -> bool:
 
 
 def any_post_filters(settings: FilterSettings) -> bool:
-    # face_restore is a stub until a restorer is wired — omit from the predicate.
     return (
         settings.edge > 0
         or settings.grain > 0
         or settings.color_contrast > 0
         or settings.halo_reduce > 0
+        or settings.face_restore > 0
     )
 
 

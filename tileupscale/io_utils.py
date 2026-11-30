@@ -109,6 +109,8 @@ class ImageMeta:
     exif: bytes | None = None
     icc_profile: bytes | None = None
     info: dict[str, Any] = field(default_factory=dict)
+    # Native channel depth of the source (8 or 16). Used by ``bit_depth=auto``.
+    source_bit_depth: int = 8
 
 
 def load_rgba(path: Path) -> tuple[np.ndarray, np.ndarray | None, str]:
@@ -198,6 +200,29 @@ def _pil_to_rgba(
     return np.array(img, dtype=np.uint8), None, original_mode, meta
 
 
+def _to_uint8_display(arr: np.ndarray) -> tuple[np.ndarray, int]:
+    """Convert any array to uint8 for the SR pipeline; return (u8, source_bit_depth)."""
+    if arr.dtype == np.uint8:
+        return arr, 8
+    if np.issubdtype(arr.dtype, np.floating):
+        mx = float(np.nanmax(arr)) if arr.size else 0.0
+        if mx <= 1.0 + 1e-6:
+            return (arr * 255.0).clip(0, 255).astype(np.uint8), 16
+        return np.clip(arr, 0, 255).astype(np.uint8), 8
+    if np.issubdtype(arr.dtype, np.integer):
+        info = np.iinfo(arr.dtype)
+        src_bits = 16 if info.max > 255 else 8
+        if info.max > 0:
+            return (
+                (arr.astype(np.float32) / float(info.max) * 255.0)
+                .clip(0, 255)
+                .astype(np.uint8),
+                src_bits,
+            )
+        return np.clip(arr, 0, 255).astype(np.uint8), src_bits
+    return np.clip(arr, 0, 255).astype(np.uint8), 8
+
+
 def _load_via_tifffile(
     path: Path,
 ) -> tuple[np.ndarray, np.ndarray | None, str, ImageMeta]:
@@ -211,16 +236,8 @@ def _load_via_tifffile(
         is_planar = planar == 2
     if arr.ndim == 2:
         rgb = np.stack([arr, arr, arr], axis=-1)
-        if rgb.dtype != np.uint8:
-            if np.issubdtype(rgb.dtype, np.floating):
-                mx = float(np.nanmax(rgb)) if rgb.size else 0.0
-                if mx <= 1.0 + 1e-6:
-                    rgb = (rgb * 255.0).clip(0, 255).astype(np.uint8)
-                else:
-                    rgb = np.clip(rgb, 0, 255).astype(np.uint8)
-            else:
-                rgb = np.clip(rgb, 0, 255).astype(np.uint8)
-        return rgb, None, "L", ImageMeta()
+        rgb_u8, src_bits = _to_uint8_display(rgb)
+        return rgb_u8, None, "L", ImageMeta(source_bit_depth=src_bits)
     if arr.ndim == 3 and is_planar and arr.shape[0] in (3, 4):
         arr = np.moveaxis(arr, 0, -1)
     elif (
@@ -234,28 +251,15 @@ def _load_via_tifffile(
         arr = np.moveaxis(arr, 0, -1)
     if arr.ndim != 3:
         raise ValueError(f"Unsupported TIFF shape {arr.shape}")
-    if arr.dtype != np.uint8:
-        if np.issubdtype(arr.dtype, np.floating):
-            mx = float(np.nanmax(arr)) if arr.size else 0.0
-            if mx <= 1.0 + 1e-6:
-                arr = (arr.astype(np.float32) * 255.0).clip(0, 255).astype(np.uint8)
-            else:
-                arr = np.clip(arr, 0, 255).astype(np.uint8)
-        else:
-            info = np.iinfo(arr.dtype) if np.issubdtype(arr.dtype, np.integer) else None
-            if info is not None and info.max > 0:
-                arr = (
-                    arr.astype(np.float32) / float(info.max) * 255.0
-                ).clip(0, 255).astype(np.uint8)
-            else:
-                arr = np.clip(arr, 0, 255).astype(np.uint8)
+    arr, src_bits = _to_uint8_display(arr)
+    meta = ImageMeta(source_bit_depth=src_bits)
     if arr.shape[2] >= 4:
-        return arr[:, :, :3].copy(), arr[:, :, 3].copy(), "RGBA", ImageMeta()
+        return arr[:, :, :3].copy(), arr[:, :, 3].copy(), "RGBA", meta
     if arr.shape[2] == 3:
-        return arr.copy(), None, "RGB", ImageMeta()
+        return arr.copy(), None, "RGB", meta
     if arr.shape[2] == 1:
         rgb = np.repeat(arr, 3, axis=2)
-        return rgb, None, "L", ImageMeta()
+        return rgb, None, "L", meta
     raise ValueError(f"Unsupported TIFF channels {arr.shape[2]}")
 
 
@@ -348,6 +352,20 @@ def _ext_for_fmt(use: str) -> str:
     }.get(use, ".png")
 
 
+def resolve_output_bit_depth(
+    bit_depth: int | str | None,
+    meta: ImageMeta | None,
+) -> int:
+    """Return 8 or 16 for the save path."""
+    if bit_depth is None or bit_depth == 8 or str(bit_depth) == "8":
+        return 8
+    if bit_depth == 16 or str(bit_depth) == "16":
+        return 16
+    # auto
+    src = int(getattr(meta, "source_bit_depth", 8) or 8) if meta else 8
+    return 16 if src >= 16 else 8
+
+
 def save_image(
     rgb: np.ndarray,
     path: Path,
@@ -357,12 +375,14 @@ def save_image(
     fmt: str = "auto",
     quality: int = 90,
     meta: ImageMeta | None = None,
+    bit_depth: int | str = 8,
 ) -> Path:
     """
     Save upscaled image. Auto uses TIFF when the long edge exceeds LONG_EDGE_TIFF_THRESHOLD.
 
     Formats: auto|png|jpeg|jpeg_exif|webp|tiff|bmp|tga|jp2|psd|psb
     TIFF compression: lzw|jpeg|none|deflate|zstd
+    ``bit_depth`` 16 writes uint16 TIFF/PNG (other formats stay 8-bit).
     """
     path = Path(path)
     rgb_u8 = np.ascontiguousarray(rgb)
@@ -391,6 +411,18 @@ def save_image(
     suffix = path.suffix.lower()
     meta = meta or ImageMeta()
     icc = meta.icc_profile
+    out_bits = resolve_output_bit_depth(bit_depth, meta)
+
+    if out_bits == 16:
+        # 16-bit output is TIFF-only (print / archival); other formats stay 8-bit.
+        path = path.with_suffix(".tif")
+        _save_uint16(
+            rgb_u8,
+            path,
+            alpha=np.asarray(alpha) if pil.mode == "RGBA" and alpha is not None else None,
+            tiff_compression=tiff_compression,
+        )
+        return path
 
     if use == "tiff" or suffix in (".tif", ".tiff"):
         _save_tiff(pil, path, tiff_compression)
@@ -418,6 +450,37 @@ def save_image(
         pil.save(path, **kwargs)
 
     return path
+
+
+def _save_uint16(
+    rgb_u8: np.ndarray,
+    path: Path,
+    *,
+    alpha: np.ndarray | None,
+    tiff_compression: str,
+) -> None:
+    """Expand 8-bit display buffer to uint16 and write BigTIFF."""
+    import tifffile
+
+    rgb16 = (rgb_u8.astype(np.float32) / 255.0 * 65535.0).round().astype(np.uint16)
+    if alpha is not None:
+        a = np.asarray(alpha)
+        if a.ndim == 3:
+            a = a[:, :, 0]
+        a16 = (a.astype(np.float32) / 255.0 * 65535.0).round().astype(np.uint16)
+        arr = np.dstack([rgb16, a16])
+    else:
+        arr = rgb16
+    kwargs: dict[str, Any] = {"bigtiff": True}
+    comp = (tiff_compression or "lzw").lower()
+    if comp not in ("none",):
+        if comp in ("deflate", "zip"):
+            kwargs["compression"] = "adobe_deflate"
+        elif comp == "zstd":
+            kwargs["compression"] = "zstd"
+        elif comp == "lzw":
+            kwargs["compression"] = "lzw"
+    tifffile.imwrite(str(path), arr, **kwargs)
 
 
 def _save_bmp(pil: Image.Image, path: Path) -> None:

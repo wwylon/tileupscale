@@ -1,6 +1,6 @@
 # tileupscale
 
-> Seam-free local AI image upscaling to any resolution without CUDA OOM. Chains Real-ESRGAN / HAT / SPAN (spandrel) with feather-blended tiles, VRAM-aware tiling, disk spill, alpha preservation, BigTIFF. Interfaces: CLI, Python API, local Web UI (`tileupscale serve`), MCP stdio. PyPI `tileupscale`; import/command `upscale`. Homepage: https://tileupscale.dev/. No telemetry.
+> Upscale images to 16K+ & BigTIFF on any GPU (or CPU)—zero seams, zero OOM crashes, zero cloud uploads. Multi-pass Real-ESRGAN / HAT / SPAN (spandrel) with VRAM-safe feather-blended tiles, seamless texture wrap, strip checkpoints, alpha preservation. Interfaces: CLI (`batch` / `watch`), Python API, local Web UI (`tileupscale serve`), MCP stdio. PyPI `tileupscale`. Homepage: https://tileupscale.dev/. No telemetry.
 
 ## Docs
 
@@ -15,7 +15,8 @@
 - `tileupscale IN OUT --scale N` or `--target-size PX`; `--cpu` forces CPU; `--fast` uses SPAN `4x-spanx4-ch48`
 - `tileupscale serve` → `http://127.0.0.1:8787/en/` (Simple Web UI); needs `tileupscale[server]`
 - `tileupscale mcp` — MCP tools over stdio for agents; needs `tileupscale[mcp]`
-- `tileupscale compare`, `tileupscale suggest`, `upscale estimate` / preflight
+- `tileupscale batch ./in ./out`, `tileupscale watch ./in ./out` — folder automation
+- `tileupscale compare`, `tileupscale suggest`, estimate / preflight
 - Output budget ~200 megapixels; formats PNG/JPEG/WebP/TIFF/BigTIFF/BMP/TGA/PSD·PSB/JP2
 - Demo assets: `docs/assets/compare-x{8,16,32}.png` (crop | bicubic | tileupscale columns); `docs/assets/ui-simple.png` (Web UI)
 - License: MIT

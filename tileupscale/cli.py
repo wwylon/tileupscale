@@ -56,6 +56,12 @@ def settings_to_cli(cfg: UpscaleConfig) -> str:
         parts += ["--color-contrast", str(f.color_contrast)]
     if f.halo_reduce:
         parts += ["--halo-reduce", str(f.halo_reduce)]
+    if f.face_restore:
+        parts += ["--face-restore", str(f.face_restore)]
+    if getattr(cfg, "bit_depth", 8) not in (8, "8", None):
+        parts += ["--bit-depth", str(cfg.bit_depth)]
+    if getattr(cfg, "export_tiles", None):
+        parts += ["--export-tiles", str(cfg.export_tiles)]
     if cfg.half:
         parts.append("--half")
     if cfg.cpu:
@@ -119,6 +125,18 @@ def _common_options(fn):
                 "Built-in: nearest, bilinear, bicubic, lanczos2, lanczos3. "
                 "Paper: texture_residual, vectorize_scale (needs upscale[vectorize]). "
                 "Or any name registered via register_algorithm."
+            ),
+        ),
+        click.option(
+            "--gpu",
+            "gpu",
+            default=None,
+            metavar="PRESET",
+            help=(
+                "GPU memory preset that picks tile size / fp16 / device for your card: "
+                "cpu, 2gb, 3gb, 4gb, 6gb, 8gb, 10gb, 12gb, 16gb, 24gb, 32gb, 48gb, 80gb "
+                "(a bare number like 6 also works). Explicit --tile/--device/--half win. "
+                "No GPU? It still works on the CPU, just much slower."
             ),
         ),
         click.option("--tile", default="auto", show_default=True),
@@ -243,7 +261,26 @@ def _common_options(fn):
         click.option("--grain", type=click.FloatRange(0.0, 1.0), default=0.0),
         click.option("--color-contrast", type=click.FloatRange(0.0, 1.0), default=0.0),
         click.option("--halo-reduce", type=click.FloatRange(0.0, 1.0), default=0.0),
+        click.option(
+            "--face-restore",
+            type=click.FloatRange(0.0, 1.0),
+            default=0.0,
+            help="GFPGAN face restore strength (0=off; needs torch/spandrel)",
+        ),
         click.option("--seamless", is_flag=True, default=False),
+        click.option(
+            "--bit-depth",
+            type=click.Choice(["8", "16", "auto"], case_sensitive=False),
+            default="8",
+            show_default=True,
+            help="Output bit depth (16 → TIFF/PNG uint16; auto follows 16-bit inputs)",
+        ),
+        click.option(
+            "--export-tiles",
+            type=click.Choice(["dzi"], case_sensitive=False),
+            default=None,
+            help="Also write a Deep Zoom (DZI) pyramid next to the output",
+        ),
     ]
     for opt in reversed(opts):
         fn = opt(fn)
@@ -261,10 +298,34 @@ def _parse_crop(crop: str | None) -> tuple[int, int, int, int] | None:
     return parts[0], parts[1], parts[2], parts[3]
 
 
+def _apply_gpu_preset(kw: dict) -> None:
+    """Fold ``--gpu PRESET`` into tile/device/half unless the user set those explicitly."""
+    from .presets import resolve_gpu_preset
+
+    preset_id = kw.pop("gpu", None)
+    if not preset_id:
+        return
+    try:
+        preset = resolve_gpu_preset(str(preset_id))
+    except KeyError as exc:
+        raise click.UsageError(str(exc.args[0])) from exc
+    if str(kw.get("tile", "auto")).lower() == "auto":
+        kw["tile"] = preset.tile
+    explicit_device = kw.get("cpu") or (kw.get("device") or "auto").lower() != "auto"
+    if not explicit_device:
+        if preset.device == "cpu":
+            kw["cpu"] = True
+        else:
+            kw["device"] = preset.device
+    if preset.half and not kw.get("cpu") and (kw.get("device") or "auto") != "cpu":
+        kw["half"] = True
+
+
 def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConfig:
     """Build UpscaleConfig after validating shared fields via JobSettings."""
     from .schema import CropRect, JobSettings, VectorizeSettings
 
+    _apply_gpu_preset(kw)
     crop = _parse_crop(kw.pop("crop", None))
     fmt = kw.pop("fmt", "auto")
     name_pattern = kw.pop("name_pattern")
@@ -277,8 +338,14 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
         grain=kw.pop("grain"),
         color_contrast=kw.pop("color_contrast"),
         halo_reduce=kw.pop("halo_reduce"),
+        face_restore=kw.pop("face_restore", 0.0),
         seamless=kw.pop("seamless"),
     )
+    bit_depth_raw = kw.pop("bit_depth", "8")
+    bit_depth: int | str = (
+        "auto" if str(bit_depth_raw).lower() == "auto" else int(bit_depth_raw)
+    )
+    export_tiles = kw.pop("export_tiles", None)
     vectorize = VectorizeSettings(
         engine=str(kw.pop("vectorize_engine") or "vtracer").lower(),
         color_precision=kw.pop("vectorize_color_precision"),
@@ -332,6 +399,8 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
         filters=filters,
         vectorize=vectorize,
         name_pattern=pattern,
+        bit_depth=bit_depth,
+        export_tiles=export_tiles,
         **kw,
     )
 
@@ -370,6 +439,47 @@ def upscale_cmd(input: Path, output: Path, **kw) -> None:
     execute(cfg)
 
 
+def _list_images(input_dir: Path) -> list[Path]:
+    """Non-recursive image listing (same globs as batch)."""
+    files: list[Path] = []
+    for pattern in IMAGE_GLOBS:
+        files.extend(sorted(input_dir.glob(pattern)))
+        files.extend(sorted(input_dir.glob(pattern.upper())))
+    seen: set[Path] = set()
+    unique: list[Path] = []
+    for f in files:
+        if f not in seen:
+            seen.add(f)
+            unique.append(f)
+    return unique
+
+
+def _run_folder_job(src: Path, output_dir: Path, kw: dict) -> str | None:
+    """Process one file into output_dir. Returns error string or None."""
+    cfg = _cfg_from_opts(src, output_dir / src.name, **kw)
+    if cfg.name_pattern:
+        model_token = cfg.algorithm if cfg.algorithm else cfg.model
+        resolved = resolve_output_path(
+            output_dir,
+            stem=src.stem,
+            scale=cfg.scale or "auto",
+            model=model_token,
+            ext=cfg.format if cfg.format != "auto" else src.suffix.lstrip(".") or "png",
+            pattern=cfg.name_pattern,
+        )
+        if resolved is None:
+            click.echo(f"Skip {src.name} (exists)")
+            return None
+        cfg.output = resolved
+    click.echo(f"=== {src.name} ===")
+    try:
+        execute(cfg)
+    except Exception as exc:  # noqa: BLE001 — one bad file must not abort the batch
+        click.echo(f"Failed {src.name}: {exc}", err=True)
+        return f"{src.name}: {exc}"
+    return None
+
+
 @cli.command("batch")
 @click.argument("input_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
 @click.argument("output_dir", type=click.Path(file_okay=False, path_type=Path))
@@ -380,47 +490,72 @@ def batch_cmd(input_dir: Path, output_dir: Path, **kw) -> None:
     # Batch always uses a name pattern (explicit or default).
     if kw.get("name_pattern") is None:
         kw["name_pattern"] = "{stem}_{scale}x_{model}.{ext}"
-    files: list[Path] = []
-    for pattern in IMAGE_GLOBS:
-        files.extend(sorted(input_dir.glob(pattern)))
-        files.extend(sorted(input_dir.glob(pattern.upper())))
-    seen: set[Path] = set()
-    unique = []
-    for f in files:
-        if f not in seen:
-            seen.add(f)
-            unique.append(f)
+    unique = _list_images(input_dir)
     if not unique:
         raise click.UsageError(f"No images found in {input_dir}")
 
     errors: list[str] = []
     for src in unique:
-        cfg = _cfg_from_opts(src, output_dir / src.name, **kw)
-        # Apply naming pattern into output_dir
-        if cfg.name_pattern:
-            # Classical / plugin jobs should stamp the algorithm name, not the unused neural model.
-            model_token = cfg.algorithm if cfg.algorithm else cfg.model
-            resolved = resolve_output_path(
-                output_dir,
-                stem=src.stem,
-                scale=cfg.scale or "auto",
-                model=model_token,
-                ext=cfg.format if cfg.format != "auto" else src.suffix.lstrip(".") or "png",
-                pattern=cfg.name_pattern,
-            )
-            if resolved is None:
-                click.echo(f"Skip {src.name} (exists)")
-                continue
-            cfg.output = resolved
-        click.echo(f"=== {src.name} ===")
-        try:
-            execute(cfg)
-        except Exception as exc:  # noqa: BLE001 — one bad file must not abort the batch
-            errors.append(f"{src.name}: {exc}")
-            click.echo(f"Failed {src.name}: {exc}", err=True)
+        err = _run_folder_job(src, output_dir, kw)
+        if err:
+            errors.append(err)
     if errors:
         click.echo(f"Batch finished with {len(errors)} failure(s).", err=True)
         raise click.exceptions.Exit(1)
+
+
+@cli.command("watch")
+@click.argument("input_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.argument("output_dir", type=click.Path(file_okay=False, path_type=Path))
+@click.option(
+    "--interval",
+    type=float,
+    default=2.0,
+    show_default=True,
+    help="Seconds between directory polls",
+)
+@click.option(
+    "--once",
+    is_flag=True,
+    default=False,
+    help="Process current files once then exit (for tests / cron)",
+)
+@_common_options
+def watch_cmd(
+    input_dir: Path,
+    output_dir: Path,
+    interval: float,
+    once: bool,
+    **kw,
+) -> None:
+    """Poll INPUT_DIR for new images and upscale them into OUTPUT_DIR."""
+    import time
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if kw.get("name_pattern") is None:
+        kw["name_pattern"] = "{stem}_{scale}x_{model}.{ext}"
+    # Skip existing outputs by default so restarts do not redo work.
+    if str(kw.get("on_exists", "number")).lower() == "number":
+        kw["on_exists"] = "skip"
+
+    processed: set[str] = set()
+    click.echo(f"Watching {input_dir} → {output_dir} (interval {interval}s). Ctrl+C to stop.")
+    try:
+        while True:
+            for src in _list_images(input_dir):
+                key = str(src.resolve())
+                if key in processed:
+                    continue
+                err = _run_folder_job(src, output_dir, kw)
+                if err is None:
+                    processed.add(key)
+                else:
+                    click.echo(f"Will retry {src.name}", err=True)
+            if once:
+                break
+            time.sleep(max(0.2, float(interval)))
+    except KeyboardInterrupt:
+        click.echo("Watch stopped.")
 
 
 @cli.command("compare")
@@ -524,6 +659,27 @@ def suggest_cmd(input: Path, fast: bool) -> None:
 @cli.group("presets")
 def presets_group() -> None:
     """List target and option presets."""
+
+
+@presets_group.command("gpus")
+def presets_gpus_cmd() -> None:
+    """Show GPU memory presets (use with --gpu) and which one fits this machine."""
+    from .presets import GPU_PRESETS, recommend_gpu_preset
+
+    try:
+        from .system import gather_system_info
+
+        info = gather_system_info()
+        rec = recommend_gpu_preset(info.vram_total_mb, info.cuda_available)
+        found = info.gpu_name or "no CUDA GPU"
+    except Exception:  # noqa: BLE001
+        rec, found = None, "unknown"
+    click.echo(f"{'preset':<7} {'tile':>5}  fp16  device  notes")
+    for p in GPU_PRESETS.values():
+        mark = "  <- this machine" if rec is not None and p.id == rec.id else ""
+        click.echo(f"{p.id:<7} {p.tile:>5}  {'yes' if p.half else 'no ':<4}  {p.device:<6}  {p.note}{mark}")
+    click.echo()
+    click.echo(f"Detected: {found}. Use e.g. `tileupscale in.png out.png --scale 4 --gpu 6gb`.")
 
 
 @presets_group.command("list")

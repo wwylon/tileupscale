@@ -5,9 +5,9 @@
 [![PyPI](https://img.shields.io/pypi/v/tileupscale)](https://pypi.org/project/tileupscale/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Seam-free local AI image upscaling to any resolution—without CUDA out-of-memory errors.**
+**Upscale images to 16K+ & BigTIFF on any GPU (or CPU)—zero seams, zero OOM crashes, zero cloud uploads.**
 
-`tileupscale` chains Real-ESRGAN / HAT / SPAN passes (via [spandrel](https://github.com/chaiNNer-org/spandrel)) with **feather-blended overlapping tiles**, automatic VRAM tile sizing, and disk spill for huge frames. Preserve alpha, export BigTIFF, and run from the **CLI**, Python, a local **Web UI**, or an **MCP** server. Nothing leaves your machine except the one-time model download.
+`tileupscale` is a local AI upscaler & MCP server: multi-pass Real-ESRGAN / HAT / SPAN (via [spandrel](https://github.com/chaiNNer-org/spandrel)) with VRAM-safe feather-blended tiles, seamless texture wrap, strip checkpoints, and crop comparison. Preserve alpha, export BigTIFF, and run from the **CLI**, Python, a local **Web UI**, or **MCP**. Nothing leaves your machine except the one-time model download.
 
 Homepage: [tileupscale.dev](https://tileupscale.dev/)
 
@@ -27,6 +27,8 @@ pip install "tileupscale[mcp]"      # MCP tools for agents
 ```bash
 tileupscale input.png output.png --scale 4 --cpu
 tileupscale serve                    # http://127.0.0.1:8787/en/
+tileupscale batch ./in ./out --scale 4
+tileupscale watch ./in ./out --scale 4   # poll for new files
 ```
 
 The pip install pulls PyTorch (large, slow first install). A PyTorch-free build exists only as the Windows desktop app (ONNX Runtime); see [docs/develop.md](docs/develop.md).
@@ -61,6 +63,26 @@ tileupscale mcp
 
 Use `--target-size 8000` for a target long edge, drop `--cpu` for GPU, `--fast` for SPAN. Models download on first use and are hash-verified.
 
+## GPU presets — or no GPU at all
+
+`--gpu PRESET` picks tile size, fp16 and device for your card; `tileupscale presets gpus` lists them and marks the one that fits your machine. Explicit `--tile` / `--device` / `--half` still win. In the Web UI it is **Advanced › More › GPU memory preset**.
+
+| Preset | Tile | Typical cards |
+|---|---|---|
+| `cpu` | 256 | No GPU |
+| `2gb` | 320 | Entry laptop GPUs (SPAN recommended) |
+| `4gb` | 576 | GTX 1650 class |
+| `6gb` | 704 | RTX 2060 / 3060 Laptop |
+| `8gb` | 832 | RTX 3060 Ti / 4060 |
+| `12gb` | 1088 | RTX 3060 12 GB / 4070 |
+| `16gb` | 1216 | RTX 4080 / A4000 |
+| `24gb` | 1536 | RTX 3090 / 4090 |
+| `48gb` / `80gb` | 2048 | RTX A6000 / L40, A100 / H100 |
+
+Also `3gb`, `10gb` and `32gb`. A smaller tile only costs speed, never quality: overlapping tiles are feather-blended either way.
+
+**No GPU?** tileupscale still works on the CPU, just much slower (minutes per image instead of seconds). `--fast` (SPAN) is the comfortable choice there.
+
 From a clone: `pip install -e ".[server,mcp]"` or `pip install "git+https://github.com/wwylon/tileupscale.git"`.
 
 ## Highlights
@@ -68,8 +90,8 @@ From a clone: `pip install -e ".[server,mcp]"` or `pip install "git+https://gith
 - Exact scale (`--scale`) or target long edge (`--target-size`); chained 4× passes + exact finish
 - Seam-free feather-blended tiles; VRAM-aware tile size; memmap / between-pass spill; strip resume
 - Output budget ~200 megapixels; BigTIFF when long edge needs it
-- Formats: PNG, JPEG, WebP, TIFF/BigTIFF, BMP, TGA, PSD/PSB, JPEG 2000
-- CLI, local web UI (`tileupscale serve`), MCP; no telemetry
+- Formats: PNG, JPEG, WebP, TIFF/BigTIFF, BMP, TGA, PSD/PSB, JPEG 2000; `--seamless` for tileable textures
+- CLI (`batch` / `watch`), local web UI (`tileupscale serve`), MCP; no telemetry
 
 ## Library
 

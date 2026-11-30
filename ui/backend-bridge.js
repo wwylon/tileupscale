@@ -287,7 +287,7 @@
       const label =
         (sys.gpu_name || sys.device || "CPU") +
         (sys.vram_free_mb != null ? " · " + i18n.t("sys.vram_free", { mb: Math.round(sys.vram_free_mb) }) : "");
-      const patch = { deviceLabel: label };
+      const patch = { deviceLabel: label, noGpu: !sys.cuda_available && !sys.mps_available };
       if (algorithms && algorithms.length) patch.apiAlgorithms = algorithms;
       if (presets) patch.apiPresets = presets;
       if (sys.backend) patch.backend = sys.backend;

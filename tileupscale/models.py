@@ -87,8 +87,7 @@ MODELS: dict[str, dict] = {
     },
     "4xNomosUni_span_multijpg": {
         "url": "https://huggingface.co/Nudimmud/4x_NomosUni_span_multijpg/resolve/main/4xNomosUni_span_multijpg.pth",
-        # Pinned after trusted download; fail-closed on mismatch.
-        "sha256": "PLACEHOLDER_PIN_ON_FIRST_TRUSTED_DOWNLOAD",
+        "sha256": "6951fda486a7e571391c61796ea4b8aac42a8381a53ffb66d8325223d7be4a0c",
         "scale": 4,
         "description": "SPAN 4x fine-tuned on NomosUni with multi-JPEG degradation. Good for compressed photos.",
     },

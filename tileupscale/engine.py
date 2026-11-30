@@ -247,6 +247,10 @@ def execute(
         )
 
     passes = compute_passes(prep.scale, model_scale)
+    if prep.show and getattr(dev, "type", None) == "cpu":
+        from .presets import CPU_NOTE
+
+        prep.log(f"Running on CPU. {CPU_NOTE}")
     if prep.show:
         prep.log(
             f"Device: {dev}  |  Model: {model_name}  |  "

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tileupscale"
-version = "0.7.0"
-description = "Local AI image upscaler: chained Real-ESRGAN passes to any scale, seam-free feather-blended tiles"
+version = "0.7.2"
+description = "Local AI image upscaler & MCP server: multi-pass Real-ESRGAN/HAT/SPAN to 16K+ BigTIFF with VRAM-safe tiled blending, seamless texture mode, and crop comparison."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -67,7 +67,10 @@ dev = ["pytest>=7.0", "ruff>=0.4", "httpx>=0.27", "mypy>=1.8"]
 classical = ["opencv-python-headless>=4.8"]
 # Raster→SVG→raster paper path (logos / line art). resvg_py = Windows-friendly SVG→PNG.
 vectorize = ["vtracer>=0.6", "pyautotrace>=0.0.7", "resvg_py>=0.2"]
-all = ["tileupscale[ui,server,mcp,desktop,slim,dev,classical,vectorize]"]
+# Face restore uses GFPGAN weights via spandrel (already a core dep). Extra pulls nothing extra;
+# listed so `pip install "tileupscale[face]"` documents the feature.
+face = ["spandrel"]
+all = ["tileupscale[ui,server,mcp,desktop,slim,dev,classical,vectorize,face]"]
 
 [project.scripts]
 tileupscale = "tileupscale.cli:cli"

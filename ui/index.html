@@ -19,7 +19,7 @@
   <header style="position:relative;z-index:5;background:var(--color-bg);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 24px;border-bottom:2px solid var(--color-divider);flex-wrap:wrap">
     <div style="display:flex;align-items:baseline;gap:16px">
       <span style="font-family:var(--font-heading);font-weight:700;font-size:calc(22px*var(--fs,1));letter-spacing:-0.03em">tile<span style="color:var(--color-accent)">upscale</span></span>
-      <span style="font-size:calc(13px*var(--fs,1))" data-i18n="header.tagline">Free image upscaler · Real-ESRGAN, HAT, SPAN</span>
+      <span style="font-size:calc(13px*var(--fs,1))" data-i18n="header.tagline">Local AI & Vector Super-Resolution · Print-Ready BigTIFF, Seamless Textures, CLI & MCP</span>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <span class="tag tag-neutral">{{ deviceLabel }}</span>
@@ -151,6 +151,11 @@
         <button data-help="advanced" onClick="{{ toggleAdv }}" class="btn btn-ghost" style="justify-content:flex-start;padding-left:0;font-size:calc(12px*var(--fs,1));font-weight:700;letter-spacing:.08em"><span data-i18n="adv.title">MORE · TILE / DEVICE</span>  {{ advMark }}</button>
         <sc-if value="{{ adv }}" hint-placeholder-val="{{ false }}">
           <div style="display:flex;flex-direction:column;gap:16px">
+            <div class="field"><label data-i18n="adv.gpu_preset">GPU memory preset</label>
+              <select class="input" onChange="{{ onGpu }}" value="{{ gpuSel }}"><option value="" data-i18n="adv.gpu_auto">Auto (detect)</option><sc-for list="{{ gpuOpts }}" as="g" hint-placeholder-count="4"><option value="{{ g.id }}">{{ g.label }}</option></sc-for></select>
+              <sc-if value="{{ gpuNote }}" hint-placeholder-val="{{ false }}"><div style="font-size:calc(12px*var(--fs,1));margin-top:6px;color:color-mix(in srgb,var(--color-text) 70%,transparent)">{{ gpuNote }}</div></sc-if>
+            </div>
+            <sc-if value="{{ noGpu }}" hint-placeholder-val="{{ false }}"><div style="font-size:calc(13px*var(--fs,1));line-height:1.45;padding:10px 12px;border:1px solid var(--color-accent-400);background:var(--color-accent-100);border-radius:var(--radius-md)" data-i18n="sys.no_gpu">No GPU found — upscaling still works on the CPU, just much slower (minutes per image instead of seconds). The fast SPAN model helps.</div></sc-if>
             <div class="field"><label data-i18n="adv.device">Device</label>
               <div class="seg"><sc-for list="{{ devices }}" as="d" hint-placeholder-count="3"><button class="seg-opt" style="{{ d.style }}" onClick="{{ d.pick }}">{{ d.label }}</button></sc-for></div>
             </div>
@@ -185,8 +190,8 @@
 
       <sc-if value="{{ noFile }}" hint-placeholder-val="{{ true }}">
         <div onDragOver="{{ onDragOver }}" onDragLeave="{{ onDragLeave }}" onDrop="{{ onDrop }}" onClick="{{ pickFile }}" style="{{ dropStyle }}">
-          <div style="font-family:var(--font-heading);font-weight:800;font-size:calc(clamp(28px,4vw,44px)*var(--fs,1));letter-spacing:-0.02em;line-height:1.05"><span data-i18n="canvas.drop_line1">Drop an image</span><br><span data-i18n="canvas.drop_line2">to upscale.</span></div>
-          <div style="font-size:calc(15px*var(--fs,1));max-width:420px;line-height:1.5" data-i18n="canvas.drop_formats">PNG, JPG, WebP, TIFF, BMP, TGA, PSD, PSB, JPEG 2000. Alpha channels are preserved. Chains 4× passes up to any scale; outputs over 20,000px save as TIFF.</div>
+          <div style="font-family:var(--font-heading);font-weight:800;font-size:calc(clamp(28px,4vw,44px)*var(--fs,1));letter-spacing:-0.02em;line-height:1.05"><span data-i18n="canvas.drop_line1">Drop raster images, PSDs,</span><br><span data-i18n="canvas.drop_line2">or 3D textures to upscale locally.</span></div>
+          <div style="font-size:calc(15px*var(--fs,1));max-width:420px;line-height:1.5" data-i18n="canvas.drop_formats">Supports PNG, TIFF, PSD/PSB, TGA, WebP · Preserves Alpha & ICC · Auto-switches to BigTIFF >20,000px</div>
           <button class="btn btn-primary" style="min-width:200px" onClick="{{ pickFile }}" data-i18n="canvas.choose_file">Choose file →</button>
           <div style="font-size:calc(13px*var(--fs,1))" data-i18n="canvas.local_only">Files stay on your machine</div>
         </div>
@@ -550,7 +555,11 @@ class Component extends DCLogic {
       showModelsNav:true,
       adv:s.adv, advMark:s.adv?'−':'+', toggleAdv:()=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({adv:!s.adv});},
       devices:[['auto',i18n.t('device.auto_short')],['cuda','CUDA'],['cpu','CPU']].map(([v,l])=>({label:l,style:act(s.device===v),pick:()=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({device:v});}})),
-      tiles:['auto',128,256,512,768,1024,1280,1536,2048], tile:s.tile, onTile:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({tile:e.target.value});},
+      tiles:(()=>{const base=['auto',128,256,512,768,1024,1280,1536,2048];const t=s.tile;return (t==='auto'||base.includes(+t))?base:['auto',...[...base.slice(1),+t].sort((x,y)=>x-y)];})(), tile:s.tile,
+      gpuOpts:((s.apiPresets&&s.apiPresets.gpus)||[]).map(g=>({id:g.id,label:g.label+(g.settings&&g.settings.device!=='cpu'?' · tile '+g.settings.tile:'')})), gpuSel:s.gpuPreset||'',
+      gpuNote:(()=>{const g=((s.apiPresets&&s.apiPresets.gpus)||[]).find(x=>x.id===s.gpuPreset);return g?g.description:'';})(),
+      onGpu:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}const id=e.target.value;const g=((s.apiPresets&&s.apiPresets.gpus)||[]).find(x=>x.id===id);if(!g){this.setState({gpuPreset:'',tile:'auto',device:'auto',half:false});return;}const st=g.settings||{};this.setState({gpuPreset:id,tile:String(st.tile),device:st.device||'auto',half:!!st.half,overlap:st.overlap!=null?st.overlap:s.overlap});},
+      noGpu:!!s.noGpu, onTile:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({tile:e.target.value});},
       overlap:s.overlap, onOverlap:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({overlap:+e.target.value});}, half:s.half, onHalf:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({half:e.target.checked});},
       tiffs:[['lzw','LZW'],['deflate','Deflate'],['zstd','Zstd'],['jpeg','JPEG'],['none',i18n.t('output.tiff.none')]].map(([v,l])=>({label:l,style:act(s.tiff===v),pick:()=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({tiff:v});}})),
       canvasTitle:s.file?(s.test?i18n.t('canvas.title_test',{name:s.name.toUpperCase()}):s.name.toUpperCase()):i18n.t('canvas.source'), hasFile:!!s.file, noFile:!s.file, canAddImages:!!s.file&&!running&&!done,

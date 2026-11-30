@@ -53,9 +53,26 @@ def test_new_filters_change_pixels_and_time():
     assert not any_post_filters(FilterSettings())
 
 
-def test_face_restore_ignored_until_wired():
+def test_face_restore_blends_when_registered():
+    from tileupscale.face_restore import register_face_restorer
+
     img = np.full((16, 16, 3), 128, dtype=np.uint8)
-    s = FilterSettings(face_restore=0.8)
-    # Not applied yet — output identical; ETA also ignores stub
-    assert np.array_equal(apply_post_filters(img, s), img)
-    assert estimate_time_factor(s) == 1.0
+
+    def brighten(x):
+        return np.full_like(x, 200)
+
+    register_face_restorer(brighten)
+    try:
+        s = FilterSettings(face_restore=0.5)
+        out = apply_post_filters(img, s)
+        assert out.shape == img.shape
+        assert not np.array_equal(out, img)
+        assert estimate_time_factor(s) > 1.0
+        assert any_post_filters(s)
+    finally:
+        register_face_restorer(None)
+
+
+def test_face_restore_zero_is_noop():
+    img = np.full((8, 8, 3), 64, dtype=np.uint8)
+    assert np.array_equal(apply_post_filters(img, FilterSettings(face_restore=0.0)), img)

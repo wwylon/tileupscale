@@ -94,3 +94,56 @@ def test_batch_continues_after_one_failure(tmp_path: Path, monkeypatch: pytest.M
     assert calls["n"] == 2
     assert result.exit_code != 0
     assert "boom" in result.output
+
+
+def test_watch_once_processes_then_ignores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    src_dir = tmp_path / "in"
+    dst_dir = tmp_path / "out"
+    src_dir.mkdir()
+    Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8)).save(src_dir / "a.png")
+
+    from tileupscale import cli as cli_mod
+
+    calls: list[str] = []
+
+    def fake_execute(cfg):
+        calls.append(Path(cfg.input).name)
+        Path(cfg.output).parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(np.zeros((16, 16, 3), dtype=np.uint8)).save(cfg.output)
+        return Path(cfg.output)
+
+    monkeypatch.setattr(cli_mod, "execute", fake_execute)
+    runner = CliRunner()
+    r1 = runner.invoke(
+        cli,
+        [
+            "watch",
+            str(src_dir),
+            str(dst_dir),
+            "--once",
+            "--algorithm",
+            "nearest",
+            "--scale",
+            "2",
+            "-q",
+        ],
+    )
+    assert r1.exit_code == 0, r1.output
+    assert calls == ["a.png"]
+    r2 = runner.invoke(
+        cli,
+        [
+            "watch",
+            str(src_dir),
+            str(dst_dir),
+            "--once",
+            "--algorithm",
+            "nearest",
+            "--scale",
+            "2",
+            "-q",
+        ],
+    )
+    assert r2.exit_code == 0, r2.output
+    # Second run skips existing output (on_exists=skip) — execute not called again
+    assert calls == ["a.png"]

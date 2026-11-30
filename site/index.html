@@ -3,20 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>tileupscale — local AI upscale without OOM</title>
-  <meta name="description" content="Upscale images to any resolution locally—seam-free feather-blended tiles, low-VRAM safe. CLI, Python, Web UI, and MCP. Nothing phones home.">
-  <meta property="og:title" content="tileupscale">
-  <meta property="og:description" content="Upscale to any resolution locally—seam-free tiles, low VRAM, CLI + Web UI + MCP. No cloud uploads.">
+  <title>tileupscale — Local 16K AI Image Upscaler (CLI, Web UI &amp; MCP)</title>
+  <meta name="description" content="Upscale images to 16K+ &amp; BigTIFF on any GPU or CPU—zero seams, zero OOM crashes, zero cloud uploads. Real-ESRGAN, HAT, SPAN. CLI, Web UI &amp; MCP.">
+  <meta property="og:title" content="tileupscale — Local 16K AI Image Upscaler (CLI, Web UI &amp; MCP)">
+  <meta property="og:description" content="Upscale to 16K+ &amp; BigTIFF locally—zero seams, zero OOM, zero uploads. CLI + Web UI + MCP.">
   <meta property="og:image" content="https://tileupscale.dev/social.jpg">
   <meta property="og:url" content="https://tileupscale.dev/">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="tileupscale">
-  <meta name="twitter:description" content="Local AI upscale—seam-free tiles, low VRAM, CLI + Web UI + MCP.">
+  <meta name="twitter:title" content="tileupscale — Local 16K AI Image Upscaler">
+  <meta name="twitter:description" content="16K+ &amp; BigTIFF on any GPU or CPU—zero seams, zero OOM, zero cloud uploads. CLI + Web UI + MCP.">
   <meta name="twitter:image" content="https://tileupscale.dev/social.jpg">
   <meta name="theme-color" content="#0a0d10">
   <link rel="canonical" href="https://tileupscale.dev/">
   <link rel="icon" href="icon.png" type="image/png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "tileupscale",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Windows, macOS, Linux",
+    "url": "https://tileupscale.dev/",
+    "downloadUrl": "https://pypi.org/project/tileupscale/",
+    "softwareVersion": "0.7.2",
+    "license": "https://opensource.org/licenses/MIT",
+    "description": "Local AI image upscaler & MCP server: multi-pass Real-ESRGAN/HAT/SPAN to 16K+ BigTIFF with VRAM-safe tiled blending, seamless texture mode, and crop comparison.",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -163,6 +178,7 @@
     .tabs span { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; }
     @media (max-width: 640px) { .tabs { max-width: none; flex-direction: row; overflow-x: auto; } .tabs button { flex: none; } .tabs span { display: none; } }
     .panel { flex: 999 1 520px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .panel[hidden] { display: none; }
     .chrome { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid #1f272f; }
     .chrome i { width: 10px; height: 10px; border-radius: 999px; background: #2a333c; }
     .chrome span { margin-left: 10px; font: 12px var(--mono); color: var(--dim); }
@@ -211,7 +227,7 @@
   <header class="nav">
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="#top"><img src="icon.png" alt="" width="26" height="26"><span class="wm">tile<span>upscale</span></span></a>
-      <a class="pill" href="https://github.com/wwylon/tileupscale/releases">v0.7.0</a>
+      <a class="pill" href="https://github.com/wwylon/tileupscale/releases">v0.7.1</a>
       <div class="nav-links">
         <a href="#proof">Proof</a>
         <a href="#how">How it works</a>
@@ -230,8 +246,8 @@
       <div class="wrap">
         <div class="hero-copy">
           <p class="eyebrow">Open source · MIT · Runs offline</p>
-          <h1>Any resolution.<br>Your GPU.<br><em>No seams.</em></h1>
-          <p class="hero-sub">Chain Real-ESRGAN, HAT and SPAN passes to the exact size you need. Feather-blended tiles keep a 6&nbsp;GB laptop GPU out of memory trouble — and nothing leaves your machine.</p>
+          <h1>16K+ &amp; BigTIFF.<br>Any GPU.<br><em>Zero OOM.</em></h1>
+          <p class="hero-sub">Upscale locally to print-ready sizes with Real-ESRGAN, HAT and SPAN—zero seams, zero CUDA crashes, zero cloud uploads. Feather-blended tiles keep a 6&nbsp;GB laptop GPU safe.</p>
           <div class="copybox">
             <span class="mono prompt" aria-hidden="true">$</span>
             <code id="pip">pip install tileupscale</code>
@@ -242,8 +258,10 @@
             <a class="btn btn-line" href="#gallery">See the ×32 proof
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </a>
+            <!-- Human: replace href after deploying spaces/tileupscale to Hugging Face -->
+            <a class="btn btn-line" href="https://huggingface.co/spaces" id="live-demo" title="Deploy spaces/tileupscale then point this link at your Space URL">Try live demo</a>
           </div>
-          <p class="hero-foot">CLI · Python · Web UI · MCP — Windows, macOS, Linux, CPU or CUDA</p>
+          <p class="hero-foot">CLI · Python · Web UI · MCP — Windows, macOS, Linux. Presets for 2–80 GB GPUs; no GPU still works, just slower.</p>
         </div>
 
         <div id="proof" class="cmp">
@@ -281,7 +299,7 @@
     <section class="facts" aria-label="Key facts">
       <div class="wrap">
         <div class="fact"><b>×32<i>+</i></b><span>Chained 4× passes, then an exact finish to <code>--scale</code> or <code>--target-size</code></span></div>
-        <div class="fact"><b>6 GB</b><span>is enough. Tile size follows free VRAM; giant intermediates spill to disk</span></div>
+        <div class="fact"><b>2–80 GB</b><span>GPU presets, from entry laptops to A100s. No GPU? It still runs on the CPU, just much slower</span></div>
         <div class="fact"><b>~200 MP</b><span>output budget, with BigTIFF when the long edge needs it</span></div>
         <div class="fact"><b>0 bytes</b><span>uploaded. No account, no telemetry — only a one-time, hash-verified model download</span></div>
       </div>
@@ -406,18 +424,19 @@ tileupscale serve</pre>
 
     <section class="block">
       <div class="wrap">
-        <p class="eyebrow">Where it fits</p>
-        <h2 class="title" style="margin-bottom:32px">Not a hosted upscaler. Not a one-step script.</h2>
+        <p class="eyebrow">Why tileupscale?</p>
+        <h2 class="title" style="margin-bottom:32px">Not a consumer GUI. Not a node graph.</h2>
         <div class="tbl">
           <table>
             <thead>
-              <tr><th scope="col"><span class="sr">Feature</span></th><th scope="col" class="us">tileupscale</th><th scope="col">Hosted web upscaler</th><th scope="col">Single-pass ESRGAN script</th></tr>
+              <tr><th scope="col"><span class="sr">Feature</span></th><th scope="col" class="us">tileupscale</th><th scope="col">Upscayl</th><th scope="col">ComfyUI</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row">Runs on your machine</th><td class="us">Yes — offline after model download</td><td>No, uploads your file</td><td>Yes</td></tr>
-              <tr><th scope="row">Any target scale</th><td class="us">Chained passes + exact finish</td><td>Usually fixed 2× / 4×</td><td>One model step</td></tr>
-              <tr><th scope="row">Large images on 6 GB VRAM</th><td class="us">VRAM-aware tiles + disk spill</td><td>Server-side limits</td><td>Often CUDA OOM</td></tr>
-              <tr><th scope="row">Seams between tiles</th><td class="us">Feather-blended overlap</td><td>Varies</td><td>Visible when tiled</td></tr>
+              <tr><th scope="row">Install</th><td class="us"><code>pip install</code> / CLI / MCP</td><td>Desktop app</td><td>Heavy node graph + custom nodes</td></tr>
+              <tr><th scope="row">Any target scale</th><td class="us">Chained passes + exact finish</td><td>Usually fixed model steps</td><td>Possible with a workflow</td></tr>
+              <tr><th scope="row">Large images on 6 GB VRAM</th><td class="us">VRAM-aware tiles + disk spill + OOM retry</td><td>Limited / crashes</td><td>Depends on nodes</td></tr>
+              <tr><th scope="row">Seams between tiles</th><td class="us">Feather-blended overlap</td><td>Varies</td><td>Depends on tiling node</td></tr>
+              <tr><th scope="row">Seamless textures</th><td class="us"><code>--seamless</code> wrap pad</td><td>No</td><td>Custom workflow</td></tr>
               <tr><th scope="row">PSD, BigTIFF, JPEG 2000</th><td class="us">Read and write</td><td>Rarely</td><td>Rarely</td></tr>
               <tr><th scope="row">Agent access (MCP)</th><td class="us">Built in</td><td>No</td><td>No</td></tr>
             </tbody>
@@ -436,6 +455,7 @@ tileupscale serve</pre>
           <div class="cta-copy">
             <h2>Upscale your first image in a minute.</h2>
             <p>Python 3.10+. The first install pulls PyTorch, so it is large. On Windows there is also a desktop build on ONNX Runtime with no PyTorch.</p>
+            <p><b style="color:var(--fg)">No GPU?</b> Everything still works on the CPU, just much slower: minutes per image instead of seconds. The fast SPAN model (<code>--fast</code>) helps.</p>
             <div class="row" style="margin-top:8px">
               <a class="btn btn-teal" href="https://pypi.org/project/tileupscale/">View on PyPI</a>
               <a class="btn btn-line" href="https://github.com/wwylon/tileupscale/releases">Windows desktop build</a>
@@ -444,8 +464,11 @@ tileupscale serve</pre>
 <pre><span class="c"># install</span>
 pip install tileupscale
 
-<span class="c"># 8× with exact finish</span>
-tileupscale photo.png photo@8x.png --scale 8
+<span class="c"># 8× with exact finish, tuned for a 6 GB card</span>
+tileupscale photo.png photo@8x.png --scale 8 --gpu 6gb
+
+<span class="c"># presets: cpu, 2gb, 4gb, 6gb, 8gb … 24gb, 48gb, 80gb</span>
+tileupscale presets gpus
 
 <span class="c"># local web UI on :8787</span>
 pip install "tileupscale[server]" &amp;&amp; tileupscale serve</pre>

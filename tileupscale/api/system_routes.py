@@ -106,14 +106,22 @@ def api_presets() -> dict[str, Any]:
 
 class PresetApplyBody(BaseModel):
     id: str
-    kind: str = "option"  # option | target
+    kind: str = "option"  # option | target | gpu
 
 
 @router.post("/api/presets/apply")
 def api_presets_apply(body: PresetApplyBody) -> dict[str, Any]:
-    from tileupscale.presets import _target_settings, resolve_option_preset, resolve_target_preset
+    from tileupscale.presets import (
+        _target_settings,
+        resolve_gpu_preset,
+        resolve_option_preset,
+        resolve_target_preset,
+    )
 
     try:
+        if body.kind == "gpu":
+            gpu = resolve_gpu_preset(body.id)
+            return {"id": gpu.id, "kind": "gpu", "label": gpu.label, "settings": gpu.settings()}
         if body.kind == "target":
             target = resolve_target_preset(body.id)
             return {

@@ -65,7 +65,8 @@
         <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.4"><input type="checkbox" checked="{{ preview }}" onChange="{{ onPreview }}" style="accent-color:var(--color-accent);width:18px;height:18px;margin:2px 0 0"><span><b data-i18n="simple.try_crop">Try a small part first</b><br><span style="font-size:13px" data-i18n="simple.try_crop_note">Upscales a 512 px square in the middle, so you see the quality in seconds.</span></span></label>
         <button class="btn btn-primary btn-block" style="opacity:{{ goOpacity }}" onClick="{{ run }}">{{ goLabel }}</button>
         <sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}"><button class="btn btn-secondary btn-block" onClick="{{ download }}" data-i18n="action.download">Download</button></sc-if>
-        <div style="font-size:13px;line-height:1.5;border-top:2px solid var(--color-divider);padding-top:12px;margin-top:auto">{{ chosen }} <a href="index.html" onClick="{{ goAdvanced }}" data-i18n="simple.change_advanced">Change in advanced view</a></div>
+        <div style="margin-top:auto;display:flex;flex-direction:column;gap:12px"><sc-if value="{{ noGpu }}" hint-placeholder-val="{{ false }}"><div style="font-size:13px;line-height:1.45;padding:10px 12px;border:1px solid var(--color-accent-400);background:var(--color-accent-100);border-radius:var(--radius-md)" data-i18n="sys.no_gpu">No GPU found — upscaling still works on the CPU, just much slower (minutes per image instead of seconds). The fast SPAN model helps.</div></sc-if>
+      <div style="font-size:13px;line-height:1.5;border-top:2px solid var(--color-divider);padding-top:12px">{{ chosen }} <a href="index.html" onClick="{{ goAdvanced }}" data-i18n="simple.change_advanced">Change in advanced view</a></div></div>
       </section>
     </aside>
   </main>
@@ -78,7 +79,7 @@ class Component extends DCLogic {
   state = { file:null, url:null, name:'', w:0, h:0, type:'photo', scale:4, preview:false, status:'idle', pct:0, split:50, resultUrl:null, zoom:1, px:0, py:0, tool:'select' };
   componentDidMount(){ if(window.UpscaleBackend&&window.UpscaleBackend.rememberView)window.UpscaleBackend.rememberView('simple');else{try{localStorage.setItem('upscale.view','simple');document.cookie='upscale_view=simple;path=/;max-age=31536000;SameSite=Lax';}catch(e){}} try{ const p=JSON.parse(localStorage.getItem('upscale.prefs')||'{}'), r=document.documentElement.style;
     { const isDark=p.theme!=='light'&&!(p.theme==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches); document.documentElement.dataset.theme=isDark?'dark':'light'; r.colorScheme=isDark?'dark':'light'; }
-    r.setProperty('--fs',({normal:1,larger:1.15,largest:1.3})[p.fsize]||1); }catch(e){} if(window.UpscaleBackend)window.UpscaleBackend.restoreSession(this); const el=this.stageRef&&this.stageRef.current; if(el&&!this._wheel){this._wheel=true;el.addEventListener('wheel',(e)=>{e.preventDefault();const s=this.state,r=el.getBoundingClientRect();const mx=e.clientX-r.left-r.width/2,my=e.clientY-r.top-r.height/2;const nz=Math.max(1,Math.min(32,(s.zoom||1)*(e.deltaY<0?1.25:0.8)));const k=nz/(s.zoom||1);this.setState({zoom:nz,px:nz===1?0:mx-(mx-(s.px||0))*k,py:nz===1?0:my-(my-(s.py||0))*k});},{passive:false});} }
+    r.setProperty('--fs',({normal:1,larger:1.15,largest:1.3})[p.fsize]||1); }catch(e){} if(window.UpscaleBackend){window.UpscaleBackend.restoreSession(this);if(window.UpscaleBackend.hydrateSystem)window.UpscaleBackend.hydrateSystem(this);} const el=this.stageRef&&this.stageRef.current; if(el&&!this._wheel){this._wheel=true;el.addEventListener('wheel',(e)=>{e.preventDefault();const s=this.state,r=el.getBoundingClientRect();const mx=e.clientX-r.left-r.width/2,my=e.clientY-r.top-r.height/2;const nz=Math.max(1,Math.min(32,(s.zoom||1)*(e.deltaY<0?1.25:0.8)));const k=nz/(s.zoom||1);this.setState({zoom:nz,px:nz===1?0:mx-(mx-(s.px||0))*k,py:nz===1?0:my-(my-(s.py||0))*k});},{passive:false});} }
   componentWillUnmount(){ clearInterval(this.t); }
   INPUT_EXT=/\.(png|jpe?g|webp|tiff?|bmp|tga|psd|psb|jp2|j2k|jpf|jpx)$/i;
   VECTOR_EXT=/\.(svgz?|eps|ai|emf|wmf)$/i;
@@ -123,6 +124,7 @@ class Component extends DCLogic {
       run:this.run, download:()=>{const a=document.createElement('a');a.href=s.resultUrl||s.url;a.download=s.name.replace(/\.[^.]+$/,'')+'_'+s.scale+'x.'+(big?'tif':'png');a.click();},
       goAdvanced:(e)=>{if(window.UpscaleBackend){window.UpscaleBackend.stashSession(this,'advanced');window.UpscaleBackend.rememberView('advanced');}else{try{localStorage.setItem('upscale.view','advanced');document.cookie='upscale_view=advanced;path=/;max-age=31536000;SameSite=Lax';}catch(err){}}},
       chosen:i18n.t('simple.chosen',{auto:t[3]+', '+(big?'TIFF':'PNG')+', '+(s.deviceLabel||i18n.t('simple.best_device'))+(s.suggestReason?' · '+s.suggestReason:'')+(s.backend==='onnx'&&s.onnxHint?' · '+s.onnxHint:'')}),
+      noGpu:!!s.noGpu,
       lang:(i18n.isQa?'en':i18n.locale), onLang:e=>i18n.setLocale(e.target.value)
     };
   }

@@ -311,7 +311,15 @@ def finalize_result(
         fmt=cfg.format,
         quality=cfg.quality,
         meta=prep.image_meta,
+        bit_depth=getattr(cfg, "bit_depth", 8),
     )
+    export = getattr(cfg, "export_tiles", None)
+    if export and str(export).lower() == "dzi":
+        from .dzi import export_dzi
+
+        dzi_path = export_dzi(result, actual_path)
+        if prep.show:
+            prep.log(f"DZI → {dzi_path}")
     if prep.show:
         out_h, out_w = result.shape[:2]
         prep.log(f"Saved {out_w}×{out_h} → {actual_path}")

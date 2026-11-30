@@ -1,6 +1,6 @@
 # tileupscale
 
-> Local AI image upscaler: seam-free feather-blended tiles, low-VRAM safe, CLI + Web UI + MCP. Homepage https://tileupscale.dev/ · GitHub https://github.com/wwylon/tileupscale · PyPI https://pypi.org/project/tileupscale/
+> Upscale images to 16K+ & BigTIFF on any GPU or CPU—zero seams, zero OOM crashes, zero cloud uploads. Local AI upscaler & MCP server with VRAM-safe tiled blending, seamless textures, CLI + Web UI. Homepage https://tileupscale.dev/ · GitHub https://github.com/wwylon/tileupscale · PyPI https://pypi.org/project/tileupscale/
 
 ## Install
 
@@ -15,7 +15,8 @@ tileupscale mcp
 
 ## CLI (common)
 
-- `tileupscale IN OUT --scale N | --target-size PX` — chain 4× passes; `--cpu`, `--fast`
+- `tileupscale IN OUT --scale N | --target-size PX` — chain 4× passes; `--cpu`, `--fast`, `--seamless`
+- `tileupscale batch IN_DIR OUT_DIR` / `tileupscale watch IN_DIR OUT_DIR`
 - `tileupscale compare IN --scale N` — models + classical
 - `tileupscale suggest IN` / estimate / preflight — pick model, check VRAM
 - `tileupscale models list`
