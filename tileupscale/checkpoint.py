@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from dataclasses import asdict, dataclass
@@ -23,6 +24,38 @@ class StripCheckpoint:
     model_scale: int
     tile: int
     overlap: int
+    config_hash: str = ""
+
+
+def compute_strip_config_hash(
+    *,
+    tile: int,
+    overlap: int,
+    pass_index: int,
+    model_scale: int,
+    out_h: int,
+    out_w: int,
+    channels: int,
+    fp16: bool = False,
+    model_key: str = "",
+    input_key: str = "",
+) -> str:
+    """Stable short hash of effective strip-execution parameters (F-019)."""
+    payload = "|".join(
+        [
+            f"tile={int(tile)}",
+            f"overlap={int(overlap)}",
+            f"pass={int(pass_index)}",
+            f"ms={int(model_scale)}",
+            f"oh={int(out_h)}",
+            f"ow={int(out_w)}",
+            f"ch={int(channels)}",
+            f"fp16={1 if fp16 else 0}",
+            f"model={model_key or ''}",
+            f"input={input_key or ''}",
+        ]
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
 
 
 def checkpoint_dir(job_dir: Path | str) -> Path:
@@ -109,6 +142,7 @@ def load_strip_checkpoint(
     expect_out_w: int | None = None,
     expect_channels: int | None = None,
     expect_model_scale: int | None = None,
+    expect_config_hash: str | None = None,
 ) -> tuple[StripCheckpoint, dict[str, Any]] | None:
     """Load strip checkpoint; return None if missing or inconsistent."""
     root = checkpoint_dir(job_dir)
@@ -126,6 +160,7 @@ def load_strip_checkpoint(
             model_scale=int(raw["model_scale"]),
             tile=int(raw["tile"]),
             overlap=int(raw["overlap"]),
+            config_hash=str(raw.get("config_hash") or ""),
         )
     except (KeyError, TypeError, ValueError, json.JSONDecodeError):
         return None
@@ -144,6 +179,10 @@ def load_strip_checkpoint(
         return None
     if expect_model_scale is not None and meta.model_scale != expect_model_scale:
         return None
+    if expect_config_hash is not None:
+        # Missing/legacy hash → treat as stale (safe restart).
+        if not meta.config_hash or meta.config_hash != expect_config_hash:
+            return None
 
     extras: dict[str, Any] = {
         "carry_top": int(raw.get("carry_top") or 0),
@@ -151,6 +190,7 @@ def load_strip_checkpoint(
         "carry_canvas": None,
         "carry_weight": None,
         "has_carry": bool(raw.get("has_carry")),
+        "config_hash": meta.config_hash,
     }
     carry_path = root / "strip_carry.npz"
     needs_carry = bool(raw.get("has_carry")) or meta.flush_row > 0

@@ -223,8 +223,33 @@ def _to_uint8_display(arr: np.ndarray) -> tuple[np.ndarray, int]:
     return np.clip(arr, 0, 255).astype(np.uint8), 8
 
 
+def _to_float01(arr: np.ndarray) -> tuple[np.ndarray, int]:
+    """Convert any array to float32 [0, 1]; return (f01, source_bit_depth)."""
+    if np.issubdtype(arr.dtype, np.floating):
+        mx = float(np.nanmax(arr)) if arr.size else 0.0
+        if mx <= 1.0 + 1e-6:
+            return np.clip(arr.astype(np.float32), 0.0, 1.0), 16
+        return (np.clip(arr.astype(np.float32), 0.0, 255.0) / 255.0), 8
+    if arr.dtype == np.uint8:
+        return arr.astype(np.float32) / 255.0, 8
+    if np.issubdtype(arr.dtype, np.integer):
+        info = np.iinfo(arr.dtype)
+        src_bits = 16 if info.max > 255 else 8
+        mx = float(info.max) if info.max > 0 else 1.0
+        return (arr.astype(np.float32) / mx).clip(0.0, 1.0), src_bits
+    return np.clip(arr.astype(np.float32), 0.0, 1.0), 8
+
+
+def rgb_to_float01(rgb: np.ndarray) -> np.ndarray:
+    """uint8/uint16/float HWC → float32 [0, 1]."""
+    f01, _ = _to_float01(rgb)
+    return f01
+
+
 def _load_via_tifffile(
     path: Path,
+    *,
+    prefer_float01: bool = False,
 ) -> tuple[np.ndarray, np.ndarray | None, str, ImageMeta]:
     import tifffile
 
@@ -234,10 +259,11 @@ def _load_via_tifffile(
         planar = getattr(page, "planarconfig", None)
         # tifffile: 1=chunky/contiguous, 2=planar. Fall back carefully.
         is_planar = planar == 2
+    convert = _to_float01 if prefer_float01 else _to_uint8_display
     if arr.ndim == 2:
         rgb = np.stack([arr, arr, arr], axis=-1)
-        rgb_u8, src_bits = _to_uint8_display(rgb)
-        return rgb_u8, None, "L", ImageMeta(source_bit_depth=src_bits)
+        rgb_out, src_bits = convert(rgb)
+        return rgb_out, None, "L", ImageMeta(source_bit_depth=src_bits)
     if arr.ndim == 3 and is_planar and arr.shape[0] in (3, 4):
         arr = np.moveaxis(arr, 0, -1)
     elif (
@@ -251,7 +277,7 @@ def _load_via_tifffile(
         arr = np.moveaxis(arr, 0, -1)
     if arr.ndim != 3:
         raise ValueError(f"Unsupported TIFF shape {arr.shape}")
-    arr, src_bits = _to_uint8_display(arr)
+    arr, src_bits = convert(arr)
     meta = ImageMeta(source_bit_depth=src_bits)
     if arr.shape[2] >= 4:
         return arr[:, :, :3].copy(), arr[:, :, 3].copy(), "RGBA", meta
@@ -282,19 +308,35 @@ def _load_via_psd(
 
 def load_rgba_with_meta(
     path: Path,
+    *,
+    prefer_float01: bool = False,
 ) -> tuple[np.ndarray, np.ndarray | None, str, ImageMeta]:
     """Like ``load_rgba`` but also returns EXIF / ICC when present.
 
     Tries Pillow first, then format-specific readers (TIFF via tifffile,
     PSD/PSB via psd-tools) so web/CLI can accept formats browsers cannot decode.
+
+    When ``prefer_float01`` is True (16-bit preserve path), returns float32 RGB
+    in ``[0, 1]`` instead of uint8 so strip accumulation keeps source precision.
     """
     path = Path(path)
     suffix = path.suffix.lower()
     errors: list[str] = []
 
+    if prefer_float01 and suffix in (".tif", ".tiff"):
+        try:
+            return _load_via_tifffile(path, prefer_float01=True)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"tifffile: {exc}")
+
     if suffix in (".psd", ".psb"):
         try:
-            return _load_via_psd(path)
+            rgb, alpha, mode, meta = _load_via_psd(path)
+            if prefer_float01:
+                rgb = rgb_to_float01(rgb)
+                if alpha is not None:
+                    alpha, _ = _to_float01(alpha)
+            return rgb, alpha, mode, meta
         except Exception as exc:  # noqa: BLE001
             errors.append(f"psd-tools: {exc}")
             # Fall through — Pillow can open some flat PSDs
@@ -302,19 +344,36 @@ def load_rgba_with_meta(
     try:
         with Image.open(path) as img:
             img.load()
-            return _pil_to_rgba(img.copy())
+            rgb, alpha, mode, meta = _pil_to_rgba(img.copy())
+            if prefer_float01:
+                rgb = rgb_to_float01(rgb)
+                if alpha is not None:
+                    alpha, _ = _to_float01(alpha)
+                if meta.source_bit_depth < 16 and getattr(img, "mode", "") in (
+                    "I;16",
+                    "I;16B",
+                    "I;16L",
+                    "I",
+                ):
+                    meta.source_bit_depth = 16
+            return rgb, alpha, mode, meta
     except Exception as exc:  # noqa: BLE001
         errors.append(f"Pillow: {exc}")
 
-    if suffix in (".tif", ".tiff"):
+    if suffix in (".tif", ".tiff") and not prefer_float01:
         try:
-            return _load_via_tifffile(path)
+            return _load_via_tifffile(path, prefer_float01=False)
         except Exception as exc:  # noqa: BLE001
             errors.append(f"tifffile: {exc}")
 
     if suffix in (".psd", ".psb"):
         try:
-            return _load_via_psd(path)
+            rgb, alpha, mode, meta = _load_via_psd(path)
+            if prefer_float01:
+                rgb = rgb_to_float01(rgb)
+                if alpha is not None:
+                    alpha, _ = _to_float01(alpha)
+            return rgb, alpha, mode, meta
         except Exception as exc:  # noqa: BLE001
             errors.append(f"psd-tools: {exc}")
 
@@ -385,21 +444,35 @@ def save_image(
     ``bit_depth`` 16 writes uint16 TIFF/PNG (other formats stay 8-bit).
     """
     path = Path(path)
-    rgb_u8 = np.ascontiguousarray(rgb)
-    if rgb_u8.ndim == 2:
-        rgb_u8 = np.stack([rgb_u8, rgb_u8, rgb_u8], axis=-1)
-    elif rgb_u8.shape[2] == 1:
-        rgb_u8 = np.concatenate([rgb_u8, rgb_u8, rgb_u8], axis=2)
-    rgb_u8 = np.ascontiguousarray(rgb_u8[:, :, :3], dtype=np.uint8)
+    rgb_arr = np.ascontiguousarray(rgb)
+    if rgb_arr.ndim == 2:
+        rgb_arr = np.stack([rgb_arr, rgb_arr, rgb_arr], axis=-1)
+    elif rgb_arr.shape[2] == 1:
+        rgb_arr = np.concatenate([rgb_arr, rgb_arr, rgb_arr], axis=2)
+    rgb_arr = np.ascontiguousarray(rgb_arr[:, :, :3])
+    is_float = np.issubdtype(rgb_arr.dtype, np.floating)
+    if is_float:
+        rgb_u8 = (np.clip(rgb_arr, 0.0, 1.0) * 255.0).round().astype(np.uint8)
+    elif rgb_arr.dtype == np.uint16:
+        rgb_u8 = (rgb_arr.astype(np.float32) / 65535.0 * 255.0).round().astype(np.uint8)
+    else:
+        rgb_u8 = np.ascontiguousarray(rgb_arr, dtype=np.uint8)
     pil = Image.fromarray(rgb_u8, mode="RGB")
 
+    alpha_for_rgba = None
     if alpha is not None and original_mode in ("RGBA", "LA"):
         h, w = rgb_u8.shape[:2]
         a = np.asarray(alpha)
         if a.ndim == 3:
             a = a[:, :, 0]
-        a = np.ascontiguousarray(a, dtype=np.uint8)
-        alpha_pil = Image.fromarray(a, mode="L")
+        if np.issubdtype(a.dtype, np.floating):
+            a_u8 = (np.clip(a, 0.0, 1.0) * 255.0).round().astype(np.uint8)
+        elif a.dtype == np.uint16:
+            a_u8 = (a.astype(np.float32) / 65535.0 * 255.0).round().astype(np.uint8)
+        else:
+            a_u8 = np.ascontiguousarray(a, dtype=np.uint8)
+        alpha_for_rgba = a
+        alpha_pil = Image.fromarray(a_u8, mode="L")
         if alpha_pil.size != (w, h):
             alpha_pil = alpha_pil.resize((w, h), Image.Resampling.LANCZOS)
         pil = pil.convert("RGBA")
@@ -417,9 +490,9 @@ def save_image(
         # 16-bit output is TIFF-only (print / archival); other formats stay 8-bit.
         path = path.with_suffix(".tif")
         _save_uint16(
-            rgb_u8,
+            rgb_arr if (is_float or rgb_arr.dtype == np.uint16) else rgb_u8,
             path,
-            alpha=np.asarray(alpha) if pil.mode == "RGBA" and alpha is not None else None,
+            alpha=np.asarray(alpha_for_rgba) if pil.mode == "RGBA" and alpha is not None else None,
             tiff_compression=tiff_compression,
         )
         return path
@@ -453,21 +526,32 @@ def save_image(
 
 
 def _save_uint16(
-    rgb_u8: np.ndarray,
+    rgb: np.ndarray,
     path: Path,
     *,
     alpha: np.ndarray | None,
     tiff_compression: str,
 ) -> None:
-    """Expand 8-bit display buffer to uint16 and write BigTIFF."""
+    """Write BigTIFF uint16 from float01, uint16, or uint8 display buffer."""
     import tifffile
 
-    rgb16 = (rgb_u8.astype(np.float32) / 255.0 * 65535.0).round().astype(np.uint16)
+    rgb_arr = np.asarray(rgb)
+    if np.issubdtype(rgb_arr.dtype, np.floating):
+        rgb16 = (np.clip(rgb_arr, 0.0, 1.0) * 65535.0).round().astype(np.uint16)
+    elif rgb_arr.dtype == np.uint16:
+        rgb16 = rgb_arr
+    else:
+        rgb16 = (rgb_arr.astype(np.float32) / 255.0 * 65535.0).round().astype(np.uint16)
     if alpha is not None:
         a = np.asarray(alpha)
         if a.ndim == 3:
             a = a[:, :, 0]
-        a16 = (a.astype(np.float32) / 255.0 * 65535.0).round().astype(np.uint16)
+        if np.issubdtype(a.dtype, np.floating):
+            a16 = (np.clip(a, 0.0, 1.0) * 65535.0).round().astype(np.uint16)
+        elif a.dtype == np.uint16:
+            a16 = a
+        else:
+            a16 = (a.astype(np.float32) / 255.0 * 65535.0).round().astype(np.uint16)
         arr = np.dstack([rgb16, a16])
     else:
         arr = rgb16
@@ -644,14 +728,21 @@ def _save_psd_minimal(rgb: np.ndarray, path: Path, *, psb: bool) -> None:
 
 def lanczos_resize(img: np.ndarray, target_w: int, target_h: int) -> np.ndarray:
     """Lanczos resize; prefers OpenCV when installed (via classical backend)."""
+    was_float = np.issubdtype(img.dtype, np.floating)
+    work = img
+    if was_float:
+        work = (np.clip(img, 0.0, 1.0) * 255.0).round().astype(np.uint8)
     try:
         from .algorithms.classical import resize_classical
 
-        return resize_classical("lanczos3", img, target_w, target_h)
+        out = resize_classical("lanczos3", work, target_w, target_h)
     except Exception:  # noqa: BLE001 — fall back to Pillow
-        pil = Image.fromarray(img)
+        pil = Image.fromarray(work)
         pil = pil.resize((target_w, target_h), Image.LANCZOS)
-        return np.array(pil)
+        out = np.array(pil)
+    if was_float:
+        return out.astype(np.float32) / 255.0
+    return out
 
 
 DEFAULT_DISPLAY_MAX_EDGE = 4096

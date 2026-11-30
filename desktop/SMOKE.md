@@ -17,7 +17,8 @@ Locale: shell opens `/{UPSCALE_LANG|system}/` (default `en`). Override with `$en
 - [ ] `dist\Upscale\` has **no** `torch*.dll`
 - [ ] Onedir size well under ~400 MB (ideally &lt; 150 MB)
 - [ ] `Upscale-Setup-slim.exe` or portable zip installs/runs without Python
-- [ ] Copy `4x-spanx4-ch48.onnx` into `%LOCALAPPDATA%\Upscale\models`
+- [ ] First upscale (or Models → Download now) fetches `4x-spanx4-ch48.onnx` from GitHub Releases into `%LOCALAPPDATA%\Upscale\models` (or place the Release asset there manually)
+- [ ] Banner/help mention Releases — not Torch/Ollama
 - [ ] Upscale works on CPU (and DirectML if ORT reports it)
 
 ## Do not ship

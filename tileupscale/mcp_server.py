@@ -50,17 +50,29 @@ def _cfg(
     cancel_event: threading.Event | None = None,
     **extra: Any,
 ) -> UpscaleConfig:
-    return UpscaleConfig(
+    from .config_resolver import resolve_job
+    from .schema import JobSettings
+
+    target_size = extra.pop("target_size", None)
+    js = JobSettings.model_validate(
+        {
+            "scale": scale if target_size is None else None,
+            "target_size": target_size,
+            "model": model,
+            "device": "cpu" if cpu or device == "cpu" else device,
+            "half": half,
+            "quiet": True,
+            **{k: v for k, v in extra.items() if k in JobSettings.model_fields},
+        }
+    )
+    return resolve_job(
+        js,
         input=Path(input_path),
         output=Path(output_path),
-        scale=scale,
-        model=model,
-        device=device,
-        half=half,
-        cpu=cpu or device == "cpu",
         quiet=True,
         cancel_event=cancel_event,
-        **extra,
+        cpu=cpu or device == "cpu",
+        **{k: v for k, v in extra.items() if k not in JobSettings.model_fields},
     )
 
 

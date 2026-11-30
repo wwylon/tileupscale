@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gc
 import importlib.util
-import math
 import tempfile
 import time
 import warnings
@@ -14,33 +13,23 @@ from typing import Callable
 import numpy as np
 from tqdm import tqdm
 
+# Re-exports (callers historically imported from pipeline).
+# make_infer_fn kept as module attr for tests that monkeypatch pipeline.make_infer_fn.
+from .backends.torch_infer import make_infer_fn  # noqa: F401
+from .geometry import compute_passes, resolve_model_scale
 from .io_utils import lanczos_resize
-from .tiling import JobCancelled, make_infer_fn, tiled_upscale
+from .tiling import JobCancelled, tiled_upscale
+
+__all__ = [
+    "DEFAULT_DISK_INTERMEDIATE_THRESHOLD",
+    "compute_passes",
+    "make_infer_fn",
+    "resolve_model_scale",
+    "run",
+    "upscale_alpha",
+]
 
 DEFAULT_DISK_INTERMEDIATE_THRESHOLD = 16000
-
-
-def resolve_model_scale(descriptor, fallback: int = 4) -> int:
-    """Read scale from spandrel descriptor, else fallback."""
-    scale = getattr(descriptor, "scale", None)
-    if scale is None:
-        return fallback
-    try:
-        return int(scale)
-    except (TypeError, ValueError):
-        return fallback
-
-
-def compute_passes(scale: float, model_scale: int = 4) -> int:
-    if scale <= 1.0:
-        return 0
-    ms = max(2, int(model_scale))
-    floor_passes = max(1, int(math.log(scale, ms)))
-    intermediate = ms**floor_passes
-    remaining = scale / intermediate
-    if remaining <= 1.5:
-        return floor_passes
-    return floor_passes + 1
 
 
 def _is_memmap(x: np.ndarray) -> bool:
@@ -99,6 +88,9 @@ def run(
     target_h: int | None = None,
     infer_fn: Callable[[np.ndarray], np.ndarray] | None = None,
     strength_source: np.ndarray | None = None,
+    model_key: str = "",
+    input_key: str = "",
+    batch_size: int = 1,
 ) -> np.ndarray:
     """
     Upscale `img` by `scale` using chained SR passes at `model_scale`.
@@ -254,6 +246,10 @@ def run(
                 job_dir=job_dir,
                 pass_index=p + 1,
                 resume=do_resume,
+                fp16=fp16,
+                model_key=model_key,
+                input_key=input_key,
+                batch_size=batch_size,
             )
             del prev
 
@@ -278,7 +274,10 @@ def run(
                 else:
                     preview = _materialize(preview)
                 art = job_dir / f"pass_{p + 1}.png"
-                Image.fromarray(preview).save(art)
+                prev = np.asarray(preview)
+                if np.issubdtype(prev.dtype, np.floating):
+                    prev = (np.clip(prev, 0.0, 1.0) * 255.0).round().astype(np.uint8)
+                Image.fromarray(prev).save(art)
                 if on_progress:
                     on_progress(
                         {
@@ -396,11 +395,16 @@ def _upscale_pass(
     job_dir: Path | None = None,
     pass_index: int = 0,
     resume: bool = False,
+    fp16: bool = False,
+    model_key: str = "",
+    input_key: str = "",
+    batch_size: int = 1,
 ) -> np.ndarray:
     from .job_prep import clamp_overlap
 
     current_tile = tile
     current_overlap = clamp_overlap(overlap, current_tile)
+    current_batch = max(1, int(batch_size))
     # Shrink on OOM down to tile=128. Tiles already below 128 run once.
     while True:
         try:
@@ -419,6 +423,10 @@ def _upscale_pass(
                 pass_index=pass_index,
                 # Resume only when tile still matches the checkpoint's tile.
                 resume=resume and current_tile == tile,
+                fp16=fp16,
+                model_key=model_key,
+                input_key=input_key,
+                batch_size=current_batch,
             )
         except Exception as exc:  # noqa: BLE001
             if not _is_oom(exc) or current_tile <= 128:
@@ -439,6 +447,8 @@ def _upscale_pass(
                 gc.collect()
             current_tile = new_tile
             current_overlap = clamp_overlap(overlap, current_tile)
+            if current_batch > 1:
+                current_batch = max(1, current_batch // 2)
             # After first OOM, do not resume a mismatched strip.
             resume = False
 

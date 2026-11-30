@@ -10,6 +10,12 @@ def test_run_server_in_worker_thread(monkeypatch):
 
     called = threading.Event()
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: called.set())
+    # Skip disk sweeps so the test reaches uvicorn.run within the join budget.
+    monkeypatch.setattr(server, "_purge_stale_job_dirs_on_disk", lambda: None)
+    monkeypatch.setattr(
+        "tileupscale.temp_gc.sweep_orphan_temps",
+        lambda **_kwargs: None,
+    )
     errors: list[BaseException] = []
 
     def target() -> None:

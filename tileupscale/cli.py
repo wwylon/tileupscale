@@ -62,6 +62,8 @@ def settings_to_cli(cfg: UpscaleConfig) -> str:
         parts += ["--bit-depth", str(cfg.bit_depth)]
     if getattr(cfg, "export_tiles", None):
         parts += ["--export-tiles", str(cfg.export_tiles)]
+    if int(getattr(cfg, "batch_size", 1) or 1) > 1:
+        parts += ["--batch-size", str(int(cfg.batch_size))]
     if cfg.half:
         parts.append("--half")
     if cfg.cpu:
@@ -277,9 +279,16 @@ def _common_options(fn):
         ),
         click.option(
             "--export-tiles",
-            type=click.Choice(["dzi"], case_sensitive=False),
+            type=click.Choice(["dzi", "xyz"], case_sensitive=False),
             default=None,
-            help="Also write a Deep Zoom (DZI) pyramid next to the output",
+            help="Also write a tile pyramid next to the output (dzi or xyz)",
+        ),
+        click.option(
+            "--batch-size",
+            type=click.IntRange(1, 16),
+            default=1,
+            show_default=True,
+            help="Micro-batch tiles within a strip (VRAM-sensitive)",
         ),
     ]
     for opt in reversed(opts):
@@ -323,6 +332,7 @@ def _apply_gpu_preset(kw: dict) -> None:
 
 def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConfig:
     """Build UpscaleConfig after validating shared fields via JobSettings."""
+    from .config_resolver import resolve_job
     from .schema import CropRect, JobSettings, VectorizeSettings
 
     _apply_gpu_preset(kw)
@@ -346,6 +356,7 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
         "auto" if str(bit_depth_raw).lower() == "auto" else int(bit_depth_raw)
     )
     export_tiles = kw.pop("export_tiles", None)
+    batch_size = int(kw.pop("batch_size", 1) or 1)
     vectorize = VectorizeSettings(
         engine=str(kw.pop("vectorize_engine") or "vtracer").lower(),
         color_precision=kw.pop("vectorize_color_precision"),
@@ -358,49 +369,56 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
     if name_pattern:
         pattern = NamePattern(pattern=name_pattern, on_exists=OnExists(on_exists))
 
-    # Validate bounds / enums through the canonical pydantic model.
+    device = "cpu" if kw.get("cpu") else (kw.get("device") or "auto")
+    payload = {
+        "scale": kw.pop("scale", None),
+        "target_size": kw.pop("target_size", None),
+        "width": kw.pop("width", None),
+        "height": kw.pop("height", None),
+        "model": kw.pop("model", None) or "RealESRGAN_x4plus",
+        "algorithm": kw.pop("algorithm", None),
+        "tile": kw.pop("tile", "auto"),
+        "overlap": kw.pop("overlap", 32),
+        "device": device,
+        "half": bool(kw.pop("half", False)),
+        "format": fmt,
+        "quality": kw.pop("quality", 90),
+        "tiff_compression": kw.pop("tiff_compression", "lzw"),
+        "crop": CropRect(x=crop[0], y=crop[1], w=crop[2], h=crop[3]) if crop else None,
+        "strength": kw.pop("strength", 1.0),
+        "denoise": kw.pop("denoise", 0.5),
+        "blend_model": kw.pop("blend_model", None),
+        "blend": kw.pop("blend", 0.5),
+        "filters": filters,
+        "vectorize": vectorize,
+        "name_pattern": pattern,
+        "sr_alpha": bool(kw.pop("sr_alpha", False)),
+        "fast": bool(kw.pop("fast", False)),
+        "quiet": bool(kw.pop("quiet", False)),
+        "disk_intermediate_threshold": kw.pop(
+            "disk_intermediate_threshold", None
+        ),
+        "weights_dir": (
+            str(wdir) if (wdir := kw.pop("weights_dir", None)) is not None else None
+        ),
+    }
+    # Drop consumed cpu flag; device already encodes it.
+    kw.pop("cpu", None)
+    kw.pop("device", None)
     try:
-        JobSettings.model_validate(
-            {
-                "scale": kw.get("scale"),
-                "target_size": kw.get("target_size"),
-                "model": kw.get("model") or "RealESRGAN_x4plus",
-                "algorithm": kw.get("algorithm"),
-                "tile": kw.get("tile", "auto"),
-                "overlap": kw.get("overlap", 32),
-                "device": "cpu" if kw.get("cpu") else (kw.get("device") or "auto"),
-                "half": bool(kw.get("half")),
-                "format": fmt,
-                "quality": kw.get("quality", 90),
-                "tiff_compression": kw.get("tiff_compression", "lzw"),
-                "crop": CropRect(x=crop[0], y=crop[1], w=crop[2], h=crop[3])
-                if crop
-                else None,
-                "strength": kw.get("strength", 1.0),
-                "denoise": kw.get("denoise", 0.5),
-                "blend_model": kw.get("blend_model"),
-                "blend": kw.get("blend", 0.5),
-                "filters": filters,
-                "vectorize": vectorize,
-                "name_pattern": pattern,
-                "sr_alpha": bool(kw.get("sr_alpha")),
-                "fast": bool(kw.get("fast")),
-                "quiet": bool(kw.get("quiet")),
-            }
-        )
+        js = JobSettings.model_validate(payload)
     except Exception as exc:  # noqa: BLE001
         raise click.UsageError(str(exc)) from exc
 
-    return UpscaleConfig(
+    return resolve_job(
+        js,
         input=input,
         output=output,
-        format=fmt,
-        crop=crop,
-        filters=filters,
-        vectorize=vectorize,
-        name_pattern=pattern,
+        quiet=js.quiet,
+        cpu=device == "cpu",
         bit_depth=bit_depth,
         export_tiles=export_tiles,
+        batch_size=batch_size,
         **kw,
     )
 
@@ -425,8 +443,16 @@ class DefaultUpscaleGroup(click.Group):
     context_settings={"help_option_names": ["-h", "--help"]},
     epilog="Shortcut: `tileupscale IN OUT --scale 8` runs the `upscale` command.",
 )
-def cli() -> None:
+@click.pass_context
+def cli(ctx: click.Context) -> None:
     """AI image upscaler — Real-ESRGAN with feather-blended tiles."""
+    # F-018: one-shot orphan memmap/temp sweep on CLI entry (best-effort).
+    try:
+        from .temp_gc import sweep_orphan_temps
+
+        sweep_orphan_temps()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @cli.command("upscale")

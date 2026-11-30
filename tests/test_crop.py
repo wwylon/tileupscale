@@ -47,6 +47,7 @@ def test_crop_scales_region_only(tmp_path: Path) -> None:
         patch("tileupscale.engine.ensure_model", return_value=tmp_path / "fake.pth"),
         patch("tileupscale.engine.load_model", return_value=object()),
         patch("tileupscale.engine.resolve_model_scale", return_value=4),
+        patch("tileupscale.backends.torch_infer.make_infer_fn", return_value=lambda p: p),
         patch("tileupscale.engine.run", side_effect=fake_run),
     ):
         result = execute(cfg, echo=lambda _m: None)
@@ -85,8 +86,8 @@ def test_crop_applies_pre_filters(tmp_path: Path) -> None:
         patch("tileupscale.engine.ensure_model", return_value=tmp_path / "fake.pth"),
         patch("tileupscale.engine.load_model", return_value=object()),
         patch("tileupscale.engine.resolve_model_scale", return_value=2),
+        patch("tileupscale.backends.torch_infer.make_infer_fn", return_value=lambda p: p),
         patch("tileupscale.engine.run", side_effect=fake_run),
-        patch("tileupscale.engine.compute_passes", return_value=1),
     ):
         execute(cfg, echo=lambda _m: None)
     assert seen["pre"]

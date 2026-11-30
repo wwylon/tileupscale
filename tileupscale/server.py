@@ -220,48 +220,19 @@ def _settings_to_config(
     pause_event: threading.Event,
     resume_from_checkpoint: bool = False,
 ) -> UpscaleConfig:
+    from .config_resolver import resolve_job
+
     # Never honor client-supplied weights_dir from API settings (path escape).
-    weights = None
-    device = settings.device
-    return UpscaleConfig(
+    return resolve_job(
+        settings,
         input=input_path,
         output=output_path,
-        scale=settings.scale,
-        target_size=settings.target_size,
-        width=settings.width,
-        height=settings.height,
-        model=settings.model,
-        algorithm=settings.algorithm,
-        tile=settings.tile,
-        overlap=settings.overlap,
-        device=device,
-        cpu=device == "cpu",
-        half=settings.half,
-        weights_dir=weights,
-        tiff_compression=settings.tiff_compression,
         quiet=True,
-        fast=settings.fast,
-        sr_alpha=settings.sr_alpha,
-        crop=settings.crop.as_tuple() if settings.crop else None,
-        strength=settings.strength,
-        denoise=settings.denoise,
-        blend_model=settings.blend_model,
-        blend=settings.blend,
-        format=settings.format,
-        quality=settings.quality,
-        filters=settings.filters,
-        vectorize=settings.vectorize,
-        name_pattern=settings.name_pattern,
-        disk_intermediate_threshold=(
-            settings.disk_intermediate_threshold
-            if settings.disk_intermediate_threshold is not None
-            else UpscaleConfig().disk_intermediate_threshold
-        ),
         job_dir=job_dir,
-        resume_from_checkpoint=resume_from_checkpoint,
-        mid_pass_previews=settings.mid_pass_previews,
         cancel_event=cancel_event,
         pause_event=pause_event,
+        resume_from_checkpoint=resume_from_checkpoint,
+        allow_client_weights_dir=False,
     )
 
 
@@ -870,6 +841,13 @@ def run_server(host: str = "127.0.0.1", port: int = 8787) -> None:
     # Drop stale job dirs left from a previous process (keep valid strip CKs).
     try:
         _purge_stale_job_dirs_on_disk()
+    except Exception:  # noqa: BLE001
+        pass
+    # F-018: sweep orphaned memmap / TemporaryDirectory leftovers (>24h).
+    try:
+        from .temp_gc import sweep_orphan_temps
+
+        sweep_orphan_temps(jobs_root=JOBS_ROOT)
     except Exception:  # noqa: BLE001
         pass
 

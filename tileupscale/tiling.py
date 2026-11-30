@@ -106,6 +106,10 @@ def tiled_upscale(
     pass_index: int = 0,
     resume: bool = False,
     memmap_threshold: int = DEFAULT_MEMMAP_BYTES,
+    fp16: bool = False,
+    model_key: str = "",
+    input_key: str = "",
+    batch_size: int = 1,
 ) -> np.ndarray:
     """
     Upscale `img` (uint8 HxWxC) using `infer_fn` in overlapping tiles.
@@ -123,7 +127,10 @@ def tiled_upscale(
     out_H = H * model_scale
     out_W = W * model_scale
     out_overlap = overlap * model_scale
-    out_bytes = out_H * out_W * C
+    float_pipeline = np.issubdtype(img.dtype, np.floating)
+    out_dtype = np.float32 if float_pipeline else np.uint8
+    bytes_per = 4 if float_pipeline else 1
+    out_bytes = out_H * out_W * C * bytes_per
 
     y_starts = _tile_starts(H, tile, overlap)
     x_starts = _tile_starts(W, tile, overlap)
@@ -131,13 +138,33 @@ def tiled_upscale(
 
     from pathlib import Path as _Path
 
+    from .checkpoint import compute_strip_config_hash
+
+    cfg_hash = compute_strip_config_hash(
+        tile=tile,
+        overlap=overlap,
+        pass_index=pass_index,
+        model_scale=model_scale,
+        out_h=out_H,
+        out_w=out_W,
+        channels=C,
+        fp16=fp16,
+        model_key=model_key,
+        input_key=input_key,
+    )
+
     jd = _Path(job_dir) if job_dir is not None else None
     if jd is not None:
         jd.mkdir(parents=True, exist_ok=True)
 
     # When job_dir is set, always file-back the result so strip resume can
     # reopen flushed pixels (r+). Threshold only controls end materialization.
-    mmap_path = (jd / f"pass_{pass_index}_out.uint8.mmap") if jd is not None else None
+    mmap_name = (
+        f"pass_{pass_index}_out.float32.mmap"
+        if float_pipeline
+        else f"pass_{pass_index}_out.uint8.mmap"
+    )
+    mmap_path = (jd / mmap_name) if jd is not None else None
     use_mmap = mmap_path is not None
 
     flush_row = 0
@@ -159,6 +186,7 @@ def tiled_upscale(
             expect_out_w=out_W,
             expect_channels=C,
             expect_model_scale=model_scale,
+            expect_config_hash=cfg_hash,
         )
         if loaded is not None:
             meta, extras = loaded
@@ -209,10 +237,10 @@ def tiled_upscale(
             # Truncate stale file before fresh allocate
             mmap_path.unlink(missing_ok=True)
         result = np.memmap(
-            mmap_path, dtype=np.uint8, mode=mode, shape=(out_H, out_W, C)
+            mmap_path, dtype=out_dtype, mode=mode, shape=(out_H, out_W, C)
         )
     else:
-        result = np.empty((out_H, out_W, C), dtype=np.uint8)
+        result = np.empty((out_H, out_W, C), dtype=out_dtype)
 
     desc = f"Tiles{' ' + pass_label if pass_label else ''}"
     pbar = tqdm(
@@ -228,6 +256,13 @@ def tiled_upscale(
     _ckpt_t0 = _time.monotonic()
     _ckpt_flush0 = flush_row
 
+    # OPT-004: reusable strip ring buffers (grow once to max strip height).
+    max_strip_h = tile * model_scale + out_overlap + model_scale
+    ring_canvas = np.zeros((max_strip_h, out_W, C), dtype=np.float32)
+    ring_weight = np.zeros((max_strip_h, out_W, 1), dtype=np.float32)
+    bs = max(1, int(batch_size))
+    batch_infer = getattr(infer_fn, "infer_batch", None)
+
     for yi, y in enumerate(y_starts):
         if yi < start_yi:
             continue
@@ -239,8 +274,13 @@ def tiled_upscale(
         strip_bottom = band_bottom
         strip_h = strip_bottom - strip_top
 
-        canvas = np.zeros((strip_h, out_W, C), dtype=np.float32)
-        weight_map = np.zeros((strip_h, out_W, 1), dtype=np.float32)
+        if strip_h > ring_canvas.shape[0]:
+            ring_canvas = np.zeros((strip_h, out_W, C), dtype=np.float32)
+            ring_weight = np.zeros((strip_h, out_W, 1), dtype=np.float32)
+        canvas = ring_canvas[:strip_h]
+        weight_map = ring_weight[:strip_h]
+        canvas.fill(0)
+        weight_map.fill(0)
 
         if carry_canvas is not None:
             ch = carry_canvas.shape[0]
@@ -252,26 +292,29 @@ def tiled_upscale(
         feather_top = y > 0
         feather_bottom = y2 < H
 
+        # Collect strip tiles; optionally micro-batch (OPT-001).
+        tile_jobs: list[tuple[int, int, int, int, int]] = []
         for xi, x in enumerate(x_starts):
-            if cancel_event is not None and cancel_event.is_set():
-                raise JobCancelled("cancelled")
-            while pause_event is not None and pause_event.is_set():
-                if cancel_event is not None and cancel_event.is_set():
-                    raise JobCancelled("cancelled")
-                # pause_event is set while paused; poll with a short sleep
-                # (Event.wait returns immediately when already set).
-                import time as _time
-
-                _time.sleep(0.05)
-
             x2 = min(x + tile, W)
-            patch = img[y:y2, x:x2]
-            upscaled = infer_fn(patch)
-            if on_tile is not None:
-                tile_i = yi * len(x_starts) + xi
-                on_tile(tile_i, total_tiles)
+            tile_jobs.append((xi, x, x2, y, y2))
 
-            ph = y2 - y
+        def _blend_one(
+            xi: int,
+            x: int,
+            x2: int,
+            yy: int,
+            yy2: int,
+            upscaled: np.ndarray,
+            *,
+            _feather_top: bool = feather_top,
+            _feather_bottom: bool = feather_bottom,
+            _oy: int = oy,
+            _strip_top: int = strip_top,
+            _canvas: np.ndarray = canvas,
+            _weight_map: np.ndarray = weight_map,
+            _yi: int = yi,
+        ) -> None:
+            ph = yy2 - yy
             pw = x2 - x
             oh = ph * model_scale
             ow = pw * model_scale
@@ -281,21 +324,49 @@ def tiled_upscale(
                     f"infer_fn output shape {upscaled.shape[:2]} != "
                     f"expected ({oh}, {ow}) for model_scale={model_scale}"
                 )
-
             mask = make_tile_weight(
                 oh,
                 ow,
                 out_overlap,
-                feather_top=feather_top,
-                feather_bottom=feather_bottom,
+                feather_top=_feather_top,
+                feather_bottom=_feather_bottom,
                 feather_left=x > 0,
                 feather_right=x2 < W,
             ).reshape(oh, ow, 1)
-
-            local_y = oy - strip_top
-            canvas[local_y : local_y + oh, ox : ox + ow] += upscaled.astype(np.float32) * mask
-            weight_map[local_y : local_y + oh, ox : ox + ow] += mask
+            local_y = _oy - _strip_top
+            u = upscaled.astype(np.float32)
+            if float_pipeline and not np.issubdtype(upscaled.dtype, np.floating):
+                u = u / 255.0
+            elif not float_pipeline and np.issubdtype(upscaled.dtype, np.floating):
+                u = u * 255.0
+            _canvas[local_y : local_y + oh, ox : ox + ow] += u * mask
+            _weight_map[local_y : local_y + oh, ox : ox + ow] += mask
+            if on_tile is not None:
+                on_tile(_yi * len(x_starts) + xi, total_tiles)
             pbar.update(1)
+
+        i = 0
+        while i < len(tile_jobs):
+            if cancel_event is not None and cancel_event.is_set():
+                raise JobCancelled("cancelled")
+            while pause_event is not None and pause_event.is_set():
+                if cancel_event is not None and cancel_event.is_set():
+                    raise JobCancelled("cancelled")
+                import time as _time
+
+                _time.sleep(0.05)
+
+            chunk = tile_jobs[i : i + bs]
+            if bs > 1 and batch_infer is not None and len(chunk) > 1:
+                patches = [img[yy:yy2, x:x2] for (_xi, x, x2, yy, yy2) in chunk]
+                ups = batch_infer(patches)
+                for job, up in zip(chunk, ups, strict=True):
+                    _blend_one(*job, up)
+            else:
+                for job in chunk:
+                    xi, x, x2, yy, yy2 = job
+                    _blend_one(xi, x, x2, yy, yy2, infer_fn(img[yy:yy2, x:x2]))
+            i += len(chunk)
 
         if yi + 1 < len(y_starts):
             finalize_end = y_starts[yi + 1] * model_scale
@@ -306,19 +377,25 @@ def tiled_upscale(
         if local_end > 0:
             wslice = np.maximum(weight_map[:local_end], 1e-8)
             np.divide(canvas[:local_end], wslice, out=canvas[:local_end])
-            result[flush_row:finalize_end] = np.clip(
-                canvas[:local_end], 0, 255
-            ).astype(np.uint8)
+            if float_pipeline:
+                result[flush_row:finalize_end] = np.clip(canvas[:local_end], 0.0, 1.0)
+            else:
+                result[flush_row:finalize_end] = np.clip(
+                    canvas[:local_end], 0, 255
+                ).astype(np.uint8)
             flush_row = finalize_end
             if isinstance(result, np.memmap) or getattr(result, "filename", None):
                 result.flush()
 
-        # Carry unflushed overlap rows into the next band
+        # Carry unflushed overlap rows into the next band (slice copy, not realloc).
         if finalize_end < strip_bottom:
             carry_top = finalize_end
             local_from = finalize_end - strip_top
-            carry_canvas = canvas[local_from:].copy()
-            carry_weight = weight_map[local_from:].copy()
+            carry_h = strip_h - local_from
+            carry_canvas = np.empty((carry_h, out_W, C), dtype=np.float32)
+            carry_weight = np.empty((carry_h, out_W, 1), dtype=np.float32)
+            carry_canvas[:] = canvas[local_from:]
+            carry_weight[:] = weight_map[local_from:]
         else:
             carry_canvas = None
             carry_weight = None
@@ -351,6 +428,7 @@ def tiled_upscale(
                         model_scale=model_scale,
                         tile=tile,
                         overlap=overlap,
+                        config_hash=cfg_hash,
                     ),
                     result_mmap_path=mmap_path,
                     carry_canvas=carry_canvas,
@@ -377,54 +455,7 @@ def tiled_upscale(
 
 
 def make_infer_fn(descriptor, device, fp16: bool):
-    """
-    Returns a callable (uint8 HxWxC np.ndarray) -> (uint8 HxWxC np.ndarray).
-    Handles tensor conversion and dtype. OOM retry lives in pipeline._upscale_pass.
-    Torch is imported lazily so the ONNX/slim desktop path can use tiled_upscale
-    without shipping PyTorch.
+    """Backward-compatible re-export — prefer ``backends.torch_infer.make_infer_fn``."""
+    from .backends.torch_infer import make_infer_fn as _make
 
-    Opt-in ``UPSCALE_TORCH_COMPILE=1`` wraps the model with
-    ``torch.compile(dynamic=False)`` once (fixed tile shapes work best). Off by
-    default — inductor hangs have been reported on some PyTorch builds.
-    """
-    import os
-    import warnings
-
-    import torch
-
-    model = descriptor.model
-    use_half = bool(fp16 and getattr(device, "type", None) == "cuda")
-    dtype = torch.float16 if use_half else torch.float32
-
-    compile_flag = os.environ.get("UPSCALE_TORCH_COMPILE", "").strip().lower() in (
-        "1",
-        "true",
-        "yes",
-    )
-    if compile_flag and hasattr(torch, "compile"):
-        try:
-            model = torch.compile(model, dynamic=False)  # type: ignore[assignment]
-            warnings.warn(
-                "UPSCALE_TORCH_COMPILE enabled (dynamic=False). "
-                "First tiles may be slow; disable if the GPU hangs.",
-                stacklevel=2,
-            )
-        except Exception as exc:  # noqa: BLE001
-            warnings.warn(f"torch.compile skipped: {exc}", stacklevel=2)
-
-    def infer(patch: np.ndarray) -> np.ndarray:
-        from .infer_util import patch_to_nchw_float
-
-        nchw = patch_to_nchw_float(patch)
-        t = torch.from_numpy(nchw).to(device=device, dtype=dtype, non_blocking=True)
-
-        with torch.inference_mode():
-            out = model(t)
-            # Quantize on device so D2H transfers uint8, not float32.
-            out = out.float().clamp_(0, 1).mul_(255.0).round_().to(torch.uint8)
-            host = out.squeeze(0).permute(1, 2, 0).contiguous().cpu().numpy()
-
-        del t, out
-        return host
-
-    return infer
+    return _make(descriptor, device, fp16)

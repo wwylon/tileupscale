@@ -301,7 +301,24 @@
       const resultUrl = API + "/api/jobs/" + jobId + "/result";
       const displayApi = API + "/api/jobs/" + jobId + "/display";
       const displayUrl = await waitForJobImage(displayApi, 8, 150);
-      return { resultUrl, displayUrl, urlAfter: displayUrl, jobId, st: "done", pct: 100 };
+      let qualityMetrics = null;
+      try {
+        const q = await (
+          await fetch(API + "/api/jobs/" + jobId + "/quality?mode=seam")
+        ).json();
+        if (q && q.seam_score != null) {
+          qualityMetrics = q;
+        }
+      } catch (_) {}
+      return {
+        resultUrl,
+        displayUrl,
+        urlAfter: displayUrl,
+        jobId,
+        st: "done",
+        pct: 100,
+        qualityMetrics,
+      };
     } catch (_) {
       return null;
     }
@@ -484,6 +501,7 @@
             base.urlAfter = hydrated.urlAfter;
             base.pct = 100;
             base.jobId = jobId;
+            if (hydrated.qualityMetrics) base.qualityMetrics = hydrated.qualityMetrics;
             if (comp) comp._jobId = jobId;
             if (base.files && base.files[0]) {
               base.files = base.files.map((f, i) =>

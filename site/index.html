@@ -26,7 +26,7 @@
     "operatingSystem": "Windows, macOS, Linux",
     "url": "https://tileupscale.dev/",
     "downloadUrl": "https://pypi.org/project/tileupscale/",
-    "softwareVersion": "0.7.2",
+    "softwareVersion": "0.7.3",
     "license": "https://opensource.org/licenses/MIT",
     "description": "Local AI image upscaler & MCP server: multi-pass Real-ESRGAN/HAT/SPAN to 16K+ BigTIFF with VRAM-safe tiled blending, seamless texture mode, and crop comparison.",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -227,7 +227,7 @@
   <header class="nav">
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="#top"><img src="icon.png" alt="" width="26" height="26"><span class="wm">tile<span>upscale</span></span></a>
-      <a class="pill" href="https://github.com/wwylon/tileupscale/releases/tag/v0.7.2">v0.7.2</a>
+      <a class="pill" href="https://github.com/wwylon/tileupscale/releases/tag/v0.7.3">v0.7.3</a>
       <div class="nav-links">
         <a href="#proof">Proof</a>
         <a href="#how">How it works</a>
@@ -454,7 +454,7 @@ tileupscale serve</pre>
         <div class="cta">
           <div class="cta-copy">
             <h2>Upscale your first image in a minute.</h2>
-            <p>Python 3.10+. The first install pulls PyTorch, so it is large. On Windows there is also a slim desktop build on ONNX Runtime (no PyTorch) — download the Setup or portable zip from the latest release, then put <code>4x-spanx4-ch48.onnx</code> in <code>%LOCALAPPDATA%\Upscale\models</code>.</p>
+            <p>Python 3.10+. The first install pulls PyTorch, so it is large. On Windows there is also a slim desktop build on ONNX Runtime (no PyTorch, no Ollama) — download Setup or the portable zip; the SPAN <code>.onnx</code> model downloads from the same Release on first use (or place it in <code>%LOCALAPPDATA%\Upscale\models</code>).</p>
             <p><b style="color:var(--fg)">No GPU?</b> Everything still works on the CPU, just much slower: minutes per image instead of seconds. The fast SPAN model (<code>--fast</code>) helps.</p>
             <div class="row" style="margin-top:8px">
               <a class="btn btn-teal" href="https://pypi.org/project/tileupscale/">View on PyPI</a>

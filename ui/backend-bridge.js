@@ -296,8 +296,10 @@
           (m) => m.status === "not_downloaded" && /span|RealESRGAN_x4plus$/.test(m.name)
         );
         if (missing.length) {
+          const dir = sys.models_dir || "models/";
           patch.onnxHint =
-            i18n.t("sys.onnx_missing", { dir: sys.models_dir || "models/" });
+            i18n.t("sys.onnx_missing", { dir }) +
+            " https://github.com/wwylon/tileupscale/releases/latest";
         }
       }
       const roots = document.querySelectorAll("x-dc");
@@ -641,7 +643,22 @@
       const resultUrl = API + "/api/jobs/" + jobId + "/result";
       const displayApi = API + "/api/jobs/" + jobId + "/display";
       const displayUrl = await waitForJobImage(displayApi, 8, 150);
-      return { resultUrl, displayUrl, urlAfter: displayUrl, jobId, st: "done", pct: 100 };
+      let qualityMetrics = null;
+      try {
+        const q = await (
+          await fetch(API + "/api/jobs/" + jobId + "/quality?mode=seam")
+        ).json();
+        if (q && q.seam_score != null) qualityMetrics = q;
+      } catch (_) {}
+      return {
+        resultUrl,
+        displayUrl,
+        urlAfter: displayUrl,
+        jobId,
+        st: "done",
+        pct: 100,
+        qualityMetrics,
+      };
     } catch (_) {
       return null;
     }
@@ -824,6 +841,7 @@
             base.urlAfter = hydrated.urlAfter;
             base.pct = 100;
             base.jobId = jobId;
+            if (hydrated.qualityMetrics) base.qualityMetrics = hydrated.qualityMetrics;
             if (comp) comp._jobId = jobId;
             if (base.files && base.files[0]) {
               base.files = base.files.map((f, i) =>
@@ -1083,7 +1101,7 @@
             py: 0,
           });
           waitForJobImage([displayApi, resultUrl])
-            .then((displayUrl) => {
+            .then(async (displayUrl) => {
               if (runResultStale(comp, id, gen)) {
                 revokeUrl(displayUrl);
                 if (comp._cancelGen === gen || comp._runGen !== gen) {
@@ -1095,6 +1113,13 @@
                 }
                 return;
               }
+              let qualityMetrics = null;
+              try {
+                const q = await (
+                  await fetch(API + "/api/jobs/" + id + "/quality?mode=seam")
+                ).json();
+                if (q && q.seam_score != null) qualityMetrics = q;
+              } catch (_) {}
               const patch = {
                 status: "done",
                 pct: 100,
@@ -1104,6 +1129,7 @@
                 py: 0,
                 paused: false,
                 stage: "",
+                qualityMetrics,
                 resultUrl,
                 displayUrl,
                 urlAfter: displayUrl,

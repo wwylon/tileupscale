@@ -22,7 +22,7 @@ from .models import (
     registry_scale,
     resolve_device,
 )
-from .pipeline import compute_passes, resolve_model_scale, run
+from .pipeline import resolve_model_scale, run
 from .tiling import JobCancelled
 from .weight_blend import (
     blend_parameters,  # noqa: F401 — re-export for tests
@@ -246,48 +246,43 @@ def execute(
             label="Model blend",
         )
 
-    passes = compute_passes(prep.scale, model_scale)
     if prep.show and getattr(dev, "type", None) == "cpu":
         from .presets import CPU_NOTE
 
         prep.log(f"Running on CPU. {CPU_NOTE}")
-    if prep.show:
-        prep.log(
-            f"Device: {dev}  |  Model: {model_name}  |  "
-            f"Scale: {prep.scale:.3f}x  |  Passes: {passes}  |  Model scale: {model_scale}x"
-        )
+    from .run_context import build_run_kwargs, log_pass_summary, run_canvas_targets
 
-    # Targets for run include seamless pad so unwrap can peel correctly.
-    from .job_prep import scaled_size
-
-    run_tw, run_th = scaled_size(prep.img.shape[1], prep.img.shape[0], prep.scale)
+    log_pass_summary(
+        prep, device_label=f"Device: {dev}", model_name=model_name, model_scale=model_scale
+    )
+    run_tw, run_th = run_canvas_targets(prep)
 
     try:
+        infer_fn = None
+        if descriptor is not None:
+            from .backends.torch_infer import make_infer_fn
+
+            infer_fn = make_infer_fn(descriptor, dev, half)
         result = run(
-            img=prep.img,
-            scale=prep.scale,
-            descriptor=descriptor,
-            device=dev,
-            fp16=half,
-            tile=tile_int,
-            overlap=overlap,
-            show_progress=prep.show,
-            model_scale=model_scale,
-            disk_intermediate_threshold=cfg.disk_intermediate_threshold,
-            progress_callback=progress_callback,
-            cancel_event=cfg.cancel_event,
-            pause_event=cfg.pause_event,
-            strength=1.0,  # strength applied in finalize against unpadded source
-            job_dir=cfg.job_dir,
-            resume_from_checkpoint=bool(getattr(cfg, "resume_from_checkpoint", False)),
-            mid_pass_previews=cfg.mid_pass_previews and cfg.job_dir is not None,
-            on_progress=on_progress,
-            target_w=run_tw,
-            target_h=run_th,
+            **build_run_kwargs(
+                prep=prep,
+                cfg=cfg,
+                tile=tile_int,
+                overlap=overlap,
+                model_scale=model_scale,
+                model_key=model_name,
+                device=dev,
+                fp16=half,
+                descriptor=descriptor,
+                infer_fn=infer_fn,
+                progress_callback=progress_callback,
+                on_progress=on_progress,
+            )
         )
     except JobCancelled:
-        if on_progress:
-            on_progress({"type": "cancelled", "pct": 0, "message": "cancelled"})
+        from .control import emit_cancelled
+
+        emit_cancelled(on_progress)
         raise
 
     out_alpha = prep.alpha

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import warnings
 from pathlib import Path
 from typing import Callable
@@ -12,19 +13,23 @@ import numpy as np
 from ..config import UpscaleConfig
 from ..job_prep import clamp_overlap, finalize_result, prepare_job
 from ..models import DEFAULT_WEIGHTS_DIR, FAST_MODEL, registry_scale
-from ..pipeline import compute_passes, run
+from ..pipeline import run
 from ..tiling import JobCancelled
 
-# Optional remote URL for pre-exported ONNX (publish when CI exports).
-# sha256/url filled when a release host is published; until then ensure_onnx_model
-# looks on disk and raises a clear first-run message.
+# Pre-exported ONNX weights. SPAN is hosted on GitHub Releases for the slim desktop.
+ONNX_RELEASE_BASE = (
+    "https://github.com/wwylon/tileupscale/releases/download/v0.7.2"
+)
+SPAN_ONNX_URL = f"{ONNX_RELEASE_BASE}/4x-spanx4-ch48.onnx"
+SPAN_ONNX_SHA256 = "02820961b58e8dbdce64d12865a91786ff5cbf80b5cd180937ac93a786742745"
+
 ONNX_MODELS: dict[str, dict] = {
     "4x-spanx4-ch48": {
         "scale": 4,
         "filename": "4x-spanx4-ch48.onnx",
         "description": "SPAN 4x (ONNX). Preferred slim desktop model.",
-        "sha256": None,
-        "url": None,
+        "sha256": SPAN_ONNX_SHA256,
+        "url": SPAN_ONNX_URL,
     },
     "RealESRGAN_x4plus": {
         "scale": 4,
@@ -57,7 +62,10 @@ ONNX_MODELS: dict[str, dict] = {
 }
 
 # Cache ORT sessions by (path, providers) for the process lifetime.
+# DirectML (and some CUDA EP builds) require serialized session.run per session.
 _ORT_SESSION_CACHE: dict[tuple[str, tuple[str, ...]], object] = {}
+_ORT_SESSION_LOCKS: dict[tuple[str, tuple[str, ...]], threading.Lock] = {}
+_ORT_CACHE_GUARD = threading.Lock()
 
 
 def _weights_dir(cfg: UpscaleConfig | None = None) -> Path:
@@ -103,11 +111,15 @@ def ensure_onnx_model(name: str, weights_dir: Path | None = None) -> Path:
             path.unlink(missing_ok=True)
             raise RuntimeError(f"ONNX hash mismatch for {name}")
         return path
+    hint_url = SPAN_ONNX_URL if name == "4x-spanx4-ch48" else ONNX_RELEASE_BASE
     raise FileNotFoundError(
         f"ONNX model not found: {path}\n"
-        "First-run: export on a Torch machine with\n"
-        f"  py -3 scripts/export_onnx.py {name} -o {path}\n"
-        "or place a pre-exported .onnx in the models folder."
+        "Desktop / ONNX first-run:\n"
+        f"  1. Download {name}.onnx from {hint_url}\n"
+        f"  2. Save it as {path}\n"
+        "Or use Models → Download now (SPAN downloads automatically).\n"
+        "Developers: py -3 scripts/export_onnx.py "
+        f"{name} -o {path}"
     )
 
 
@@ -123,24 +135,54 @@ def _ort_session(model_path: Path):
     if not preferred:
         preferred = ["CPUExecutionProvider"]
     key = (str(model_path.resolve()), tuple(preferred))
-    cached = _ORT_SESSION_CACHE.get(key)
-    if cached is not None:
-        return cached, preferred[0]
-    opts = ort.SessionOptions()
-    opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    session = ort.InferenceSession(str(model_path), opts, providers=preferred)
-    _ORT_SESSION_CACHE[key] = session
-    return session, preferred[0]
+    with _ORT_CACHE_GUARD:
+        cached = _ORT_SESSION_CACHE.get(key)
+        if cached is not None:
+            return cached, preferred[0], _ORT_SESSION_LOCKS[key]
+        opts = ort.SessionOptions()
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        session = ort.InferenceSession(str(model_path), opts, providers=preferred)
+        lock = threading.Lock()
+        _ORT_SESSION_CACHE[key] = session
+        _ORT_SESSION_LOCKS[key] = lock
+        return session, preferred[0], lock
 
 
-def make_onnx_infer_fn(session, input_name: str) -> Callable[[np.ndarray], np.ndarray]:
-    from ..infer_util import nchw_float_to_uint8, patch_to_nchw_float
+def make_onnx_infer_fn(
+    session,
+    input_name: str,
+    *,
+    run_lock: threading.Lock | None = None,
+) -> Callable[[np.ndarray], np.ndarray]:
+    from ..infer_util import (
+        nchw_float_batch_to_hwc,
+        nchw_float_to_hwc,
+        patch_to_nchw_float,
+        patches_to_nchw_float,
+    )
+
+    lock = run_lock if run_lock is not None else threading.Lock()
 
     def infer(patch: np.ndarray) -> np.ndarray:
+        as_uint8 = not np.issubdtype(patch.dtype, np.floating)
         x = patch_to_nchw_float(patch)
-        out = session.run(None, {input_name: x})[0]
-        return nchw_float_to_uint8(out)
+        with lock:
+            out = session.run(None, {input_name: x})[0]
+        return nchw_float_to_hwc(out, as_uint8=as_uint8)
 
+    def infer_batch(patches: list) -> list:
+        if not patches:
+            return []
+        as_uint8 = not np.issubdtype(patches[0].dtype, np.floating)
+        shapes = {p.shape[:2] for p in patches}
+        if len(shapes) != 1:
+            return [infer(p) for p in patches]
+        x = patches_to_nchw_float(patches)
+        with lock:
+            out = session.run(None, {input_name: x})[0]
+        return nchw_float_batch_to_hwc(out, as_uint8=as_uint8)
+
+    infer.infer_batch = infer_batch  # type: ignore[attr-defined]
     return infer
 
 
@@ -189,16 +231,20 @@ def execute_onnx(
         path = ensure_onnx_model(model_name, wdir)
         if prep.show:
             prep.log(f"ONNX model: {path.name}")
-        session, provider = _ort_session(path)
+        session, provider, run_lock = _ort_session(path)
         input_name = session.get_inputs()[0].name
-        infer = make_onnx_infer_fn(session, input_name)
+        infer = make_onnx_infer_fn(session, input_name, run_lock=run_lock)
 
-    passes = compute_passes(prep.scale, model_scale) if prep.scale > 1 else 0
-    if prep.show:
-        prep.log(
-            f"Backend: onnx/{provider}  |  Model: {model_name}  |  "
-            f"Scale: {prep.scale:.3f}x  |  Passes: {passes}  |  Tile: {tile_int}"
-        )
+    from ..run_context import build_run_kwargs, log_pass_summary, run_canvas_targets
+
+    log_pass_summary(
+        prep,
+        device_label=f"Backend: onnx/{provider}",
+        model_name=model_name,
+        model_scale=model_scale,
+        tile=tile_int,
+    )
+    run_tw, run_th = run_canvas_targets(prep)
 
     if cfg.blend_model:
         warnings.warn(
@@ -215,9 +261,9 @@ def execute_onnx(
             if alt.is_file() and model_name != wdn:
                 model_name = wdn
                 path = alt
-                session, provider = _ort_session(path)
+                session, provider, run_lock = _ort_session(path)
                 input_name = session.get_inputs()[0].name
-                infer = make_onnx_infer_fn(session, input_name)
+                infer = make_onnx_infer_fn(session, input_name, run_lock=run_lock)
                 if prep.show:
                     prep.log(f"ONNX denoise>0.5 → switched to {wdn}")
             else:
@@ -231,37 +277,27 @@ def execute_onnx(
                 stacklevel=2,
             )
 
-    from ..job_prep import scaled_size
-
-    run_tw, run_th = scaled_size(prep.img.shape[1], prep.img.shape[0], prep.scale)
-
     try:
         result = run(
-            img=prep.img,
-            scale=prep.scale,
-            descriptor=None,
-            device=type("D", (), {"type": "cpu"})(),
-            fp16=False,
-            tile=tile_int,
-            overlap=overlap,
-            show_progress=prep.show,
-            model_scale=model_scale,
-            disk_intermediate_threshold=cfg.disk_intermediate_threshold,
-            progress_callback=progress_callback,
-            cancel_event=cfg.cancel_event,
-            pause_event=cfg.pause_event,
-            strength=1.0,
-            job_dir=cfg.job_dir,
-            resume_from_checkpoint=bool(getattr(cfg, "resume_from_checkpoint", False)),
-            mid_pass_previews=cfg.mid_pass_previews and cfg.job_dir is not None,
-            on_progress=on_progress,
-            target_w=run_tw,
-            target_h=run_th,
-            infer_fn=infer,
+            **build_run_kwargs(
+                prep=prep,
+                cfg=cfg,
+                tile=tile_int,
+                overlap=overlap,
+                model_scale=model_scale,
+                model_key=model_name,
+                device=type("D", (), {"type": "cpu"})(),
+                fp16=False,
+                descriptor=None,
+                infer_fn=infer,
+                progress_callback=progress_callback,
+                on_progress=on_progress,
+            )
         )
     except JobCancelled:
-        if on_progress:
-            on_progress({"type": "cancelled", "pct": 0, "message": "cancelled"})
+        from ..control import emit_cancelled
+
+        emit_cancelled(on_progress)
         raise
 
     # Alpha: Lanczos only on slim/ONNX path (sr_alpha not supported — see docs/help/backends.md).

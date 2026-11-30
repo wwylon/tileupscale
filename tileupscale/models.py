@@ -348,8 +348,22 @@ def model_status(name: str, weights_dir: Path = DEFAULT_WEIGHTS_DIR) -> str:
         if (meta.get("url") or "").strip():
             return "not_downloaded"
         return "failed"
-    # Slim/ONNX desktop: treat .onnx as installed for the same registry name
+    # Slim/ONNX desktop: prefer .onnx status when that backend is active.
     onnx_dest = weights_dir / f"{name}.onnx"
+    try:
+        from .backends import resolve_backend
+        from .backends.onnx_rt import ONNX_MODELS
+
+        if resolve_backend() == "onnx":
+            if onnx_dest.is_file():
+                return "installed"
+            ometa = ONNX_MODELS.get(name) or {}
+            if ometa.get("url") and ometa.get("sha256"):
+                return "not_downloaded"
+            if name in ONNX_MODELS:
+                return "not_downloaded"
+    except ImportError:
+        pass
     if onnx_dest.is_file():
         return "installed"
     url_path = (meta.get("url") or "").split("?")[0]
@@ -408,6 +422,18 @@ def auto_tile_size(
 def ensure_model(name: str, weights_dir: Path = DEFAULT_WEIGHTS_DIR) -> Path:
     """Download model if missing or corrupt; return path to the weights file."""
     weights_dir.mkdir(parents=True, exist_ok=True)
+    # Slim desktop: fetch .onnx (not .pth) when the ONNX backend is active.
+    try:
+        from .backends import resolve_backend
+        from .backends.onnx_rt import ONNX_MODELS, ensure_onnx_model
+
+        if resolve_backend() == "onnx" and (
+            name in ONNX_MODELS or (weights_dir / f"{name}.onnx").is_file()
+        ):
+            return ensure_onnx_model(name, weights_dir)
+    except ImportError:
+        pass
+
     catalog = all_models(weights_dir)
 
     if name not in catalog:

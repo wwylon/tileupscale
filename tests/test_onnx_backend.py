@@ -24,6 +24,39 @@ def test_onnx_path_for_span() -> None:
     assert p.name == "4x-spanx4-ch48.onnx"
 
 
+def test_span_onnx_has_release_url_and_hash() -> None:
+    from tileupscale.backends.onnx_rt import ONNX_MODELS, SPAN_ONNX_SHA256, SPAN_ONNX_URL
+
+    meta = ONNX_MODELS["4x-spanx4-ch48"]
+    assert meta["url"] == SPAN_ONNX_URL
+    assert meta["sha256"] == SPAN_ONNX_SHA256
+    assert "releases/download" in meta["url"]
+    assert meta["url"].endswith("4x-spanx4-ch48.onnx")
+
+
+def test_ensure_model_uses_onnx_when_backend_onnx(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("UPSCALE_BACKEND", "onnx")
+    called: dict[str, object] = {}
+
+    def fake_ensure(name: str, weights_dir=None):
+        called["name"] = name
+        out = tmp_path / f"{name}.onnx"
+        out.write_bytes(b"onnx")
+        return out
+
+    monkeypatch.setattr(
+        "tileupscale.backends.onnx_rt.ensure_onnx_model",
+        fake_ensure,
+    )
+    from tileupscale.models import ensure_model
+
+    path = ensure_model("4x-spanx4-ch48", tmp_path)
+    assert called["name"] == "4x-spanx4-ch48"
+    assert path.suffix == ".onnx"
+
+
 def test_make_onnx_infer_fn_and_tiles() -> None:
     """Fake ORT session: 4x nearest via numpy."""
 

@@ -39,16 +39,17 @@ def output_dimensions(
     height: int | None = None,
 ) -> tuple[int, int, float]:
     """Return (out_w, out_h, effective_scale)."""
-    if width is not None and height is not None:
-        eff = max(width / src_w, height / src_h)
-        return width, height, eff
-    if target_size is not None:
-        long_edge = max(src_w, src_h)
-        eff = target_size / long_edge
-        return round(src_w * eff), round(src_h * eff), eff
-    if scale is None:
-        raise ValueError("Need scale, target_size, or width×height")
-    return round(src_w * scale), round(src_h * scale), float(scale)
+    from .geometry import output_dimensions as _geom_dims
+
+    return _geom_dims(
+        src_w,
+        src_h,
+        scale=scale,
+        target_size=target_size,
+        width=width,
+        height=height,
+        enforce_budget=False,
+    )
 
 
 def megapixels(w: int, h: int) -> float:

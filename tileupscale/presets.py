@@ -194,10 +194,24 @@ def _gpu(vram_gb: float, note: str = "") -> GpuPreset:
     )
 
 
+MPS_NOTE = (
+    "Apple Silicon (MPS): moderate tiles (512) and FP16 usually beat huge tiles "
+    "because of Metal shader memory limits on unified memory."
+)
+
 GPU_PRESETS: dict[str, GpuPreset] = {
     p.id: p
     for p in (
         GpuPreset("cpu", "No GPU (CPU)", None, 256, False, "cpu", note=CPU_NOTE),
+        GpuPreset(
+            "mps",
+            "Apple Silicon (MPS)",
+            None,
+            512,
+            True,
+            "mps",
+            note=MPS_NOTE,
+        ),
         _gpu(2, "Entry laptop GPUs. Works; the fast SPAN model is the comfortable choice."),
         _gpu(3),
         _gpu(4, "GTX 1650 class."),

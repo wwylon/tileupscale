@@ -8,7 +8,8 @@
 #
 # Prerequisite (once, on a Torch machine): export at least one ONNX model:
 #   py -3 scripts/export_onnx.py 4x-spanx4-ch48 -o models/4x-spanx4-ch48.onnx
-# Models are NOT bundled; users download/export into %LOCALAPPDATA%\Upscale\models.
+# Models are NOT bundled; first run downloads SPAN .onnx from GitHub Releases
+# into %LOCALAPPDATA%\Upscale\models (or the user places the Release asset there).
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot

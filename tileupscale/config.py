@@ -50,8 +50,10 @@ class UpscaleConfig:
     pause_event: object | None = None
     # 8 | 16 | "auto" (follow 16-bit inputs → uint16 TIFF/PNG out)
     bit_depth: int | str = 8
-    # Optional side export: "dzi" writes a Deep Zoom pyramid next to the output
+    # Optional side export: "dzi" | "xyz" tile pyramid next to the output
     export_tiles: str | None = None
+    # Micro-batch tiles within a strip (VRAM-sensitive; OOM halves automatically)
+    batch_size: int = 1
 
     def resolved_weights_dir(self) -> Path:
         return self.weights_dir or DEFAULT_WEIGHTS_DIR

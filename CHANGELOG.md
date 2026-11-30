@@ -6,11 +6,25 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Changed
-- In-app help (`docs/help/`, EN+PL) covers `watch`, face restore, `--bit-depth`, and `--export-tiles dzi`.
+## [0.7.3] - 2026-11-30
 
 ### Added
+- `--batch-size N` — optional tile micro-batching on CUDA when VRAM allows.
+- `--export-tiles xyz` — XYZ tile pyramid sidecar (alongside existing DZI).
+- GPU preset `mps` for Apple Silicon (`--device mps` / `--gpu` presets).
+- Advanced Web UI seam-score tag from `/api/jobs/{id}/quality`.
 - Windows ONNX slim desktop artifacts on GitHub Releases (`*-windows-setup-slim.exe`, portable zip, SPAN `.onnx`); landing CTA restored.
+- Slim/ONNX first-run: SPAN `.onnx` downloads from GitHub Releases (hash-pinned).
+
+### Fixed
+- 16-bit / float01 SR path handling for print/archival outputs.
+- ONNX Runtime session lock for concurrent tile inference.
+- Orphan temp-dir GC after interrupted jobs.
+- Strip checkpoint resume rejects mismatched `config_hash`.
+
+### Changed
+- In-app help (`docs/help/`, EN+PL) covers `watch`, face restore, `--bit-depth`, and tile exports.
+- Shared job geometry / config resolver across CLI, REST, and MCP (internal; same CLI surface).
 
 ## [0.7.2] - 2026-11-30
 

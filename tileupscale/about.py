@@ -55,7 +55,8 @@ def about_payload() -> dict[str, Any]:
         "models_policy": (
             "Model weights are downloaded on demand into the models folder "
             "(desktop: %LOCALAPPDATA%\\Upscale\\models). They are not baked into "
-            "the slim installer. Optional tiny SPAN may ship later for offline first run."
+            "the slim installer. ONNX SPAN (4x-spanx4-ch48.onnx) downloads from "
+            "GitHub Releases on first use — no Torch or Ollama."
         ),
     }
 

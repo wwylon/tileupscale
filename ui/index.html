@@ -40,7 +40,7 @@
           <button class="btn btn-ghost" style="justify-content:flex-start;padding-left:0" onClick="{{ exportSettings }}" data-i18n="settings.export">Export settings…</button>
           <button class="btn btn-ghost" style="justify-content:flex-start;padding-left:0" onClick="{{ importSettings }}" data-i18n="settings.import">Import settings…</button>
           <input type="file" accept="application/json,.json" ref="{{ settingsFileRef }}" onChange="{{ onSettingsFile }}" style="display:none">
-          <span style="font-size:calc(12px*var(--fs,1));line-height:1.4;opacity:.85" data-i18n="settings.models_on_demand">Models download on demand; not shipped in the slim installer.</span>
+          <span style="font-size:calc(12px*var(--fs,1));line-height:1.4;opacity:.85" data-i18n="settings.models_on_demand">Models are not inside the slim installer. SPAN (.onnx) downloads from GitHub Releases on first use, or use Models → Download now.</span>
         </div>
       </div></sc-if>
     </div>
@@ -212,6 +212,7 @@
               <div style="{{ handleStyle }}"><div style="position:absolute;top:50%;left:-19px;width:40px;height:40px;margin-top:-20px;background:var(--color-accent);color:var(--color-bg);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(14px*var(--fs,1))">↔</div></div>
               <span class="tag tag-neutral" style="position:absolute;left:16px;top:16px"><span data-i18n="canvas.original">Original</span> · {{ srcDims }}</span>
               <span class="tag tag-accent" style="position:absolute;right:16px;top:16px"><span data-i18n="canvas.upscaled">Upscaled</span> · {{ outDims }}</span>
+              <sc-if value="{{ showSeamScore }}" hint-placeholder-val="{{ false }}"><span class="tag tag-neutral" style="position:absolute;left:16px;bottom:48px">Seam · {{ seamScore }}</span></sc-if>
             </sc-if>
             <sc-if value="{{ showAlphaTag }}" hint-placeholder-val="{{ false }}"><span class="tag tag-neutral" style="position:absolute;left:16px;bottom:16px" data-i18n="canvas.alpha">Alpha</span></sc-if>
             <sc-if value="{{ showCrop }}" hint-placeholder-val="{{ false }}"><div style="{{ cropStyle }}"></div></sc-if>
@@ -570,7 +571,7 @@ class Component extends DCLogic {
       onDragOver:e=>{e.preventDefault();if(!s.drag)this.setState({drag:true});}, onDragLeave:()=>this.setState({drag:false}),
       onDrop:e=>{e.preventDefault();this.setState({drag:false});this.loadFiles(e.dataTransfer.files);},
       dropStyle:'flex:1;min-height:420px;margin:24px;border:2px dashed '+(s.drag?'var(--color-accent)':'var(--color-text)')+';background:'+(s.drag?'var(--color-accent-100)':'transparent')+';display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:20px;padding:40px;cursor:pointer',
-      imgUrl:s.url||"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", isDone:done, pct:s.pct, stage:s.paused?i18n.t('run.paused_stage',{stage:s.stage}):s.stage,
+      imgUrl:s.url||"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", isDone:done, pct:s.pct, stage:s.paused?i18n.t('run.paused_stage',{stage:s.stage}):s.stage, showSeamScore:!!(done&&s.qualityMetrics&&s.qualityMetrics.seam_score!=null), seamScore:s.qualityMetrics&&s.qualityMetrics.seam_score!=null?Number(s.qualityMetrics.seam_score).toFixed(3):'',
       afterStyle:imgAfter+'transform:translate('+s.px+'px,'+s.py+'px) scale('+z+');image-rendering:auto',
       beforeStyle:imgBase+'transform:translate('+s.px+'px,'+s.py+'px) scale('+z+');image-rendering:pixelated',
       beforeClip:'position:absolute;inset:0;overflow:hidden;clip-path:inset(0 '+(100-s.split)+'% 0 0)',
