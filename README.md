@@ -1,25 +1,19 @@
 # tileupscale
 
-[![CI](https://github.com/wwylon/upscale/actions/workflows/ci.yml/badge.svg)](https://github.com/wwylon/upscale/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/wwylon/upscale)](https://github.com/wwylon/upscale/releases)
+[![CI](https://github.com/wwylon/tileupscale/actions/workflows/ci.yml/badge.svg)](https://github.com/wwylon/tileupscale/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wwylon/tileupscale)](https://github.com/wwylon/tileupscale/releases)
 [![PyPI](https://img.shields.io/pypi/v/tileupscale)](https://pypi.org/project/tileupscale/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Seam-free tiled AI upscale on your machine—to any target scale up to ~200 megapixels—with built-in classical and model compare. Chains Real-ESRGAN passes (via [spandrel](https://github.com/chaiNNer-org/spandrel)); overlapping tiles are feather-blended. Runs on CPU or an NVIDIA GPU; nothing leaves your machine except the one-time model download.
+**Seam-free local AI image upscaling to any resolution—without CUDA out-of-memory errors.**
+
+`tileupscale` chains Real-ESRGAN / HAT / SPAN passes (via [spandrel](https://github.com/chaiNNer-org/spandrel)) with **feather-blended overlapping tiles**, automatic VRAM tile sizing, and disk spill for huge frames. Preserve alpha, export BigTIFF, and run from the **CLI**, Python, a local **Web UI**, or an **MCP** server. Nothing leaves your machine except the one-time model download.
 
 Homepage: [tileupscale.dev](https://tileupscale.dev/)
 
-![tileupscale hero](docs/assets/hero.jpg)
+![tileupscale hero](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/hero.jpg)
 
-![Detail crops ×8: source vs bicubic vs tileupscale (display ×2 nearest)](https://raw.githubusercontent.com/wwylon/upscale/main/docs/assets/compare-x8.png)
-
-![Detail crops ×16](https://raw.githubusercontent.com/wwylon/upscale/main/docs/assets/compare-x16.png)
-
-![Detail crops ×32](https://raw.githubusercontent.com/wwylon/upscale/main/docs/assets/compare-x32.png)
-
-Compare panels use model **`4x-spanx4-ch48`** (SPAN) — light enough for a **6 GB** GPU (tiled inference).
-
-> PyPI distribution **tileupscale**. Import and command stay `upscale`. Not related to other projects named "upscaler" on GitHub or PyPI.
+![tileupscale brand](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/brand-wordmark.jpg)
 
 ## Install
 
@@ -30,40 +24,51 @@ pip install "tileupscale[mcp]"      # MCP tools for agents
 # or: pipx install tileupscale
 ```
 
+```bash
+upscale upscale input.png output.png --scale 4 --cpu
+upscale serve                    # http://127.0.0.1:8787/en/
+```
+
 The pip install pulls PyTorch (large, slow first install). A PyTorch-free build exists only as the Windows desktop app (ONNX Runtime); see [docs/develop.md](docs/develop.md).
 
-From a clone:
+> PyPI distribution **tileupscale**. Import and command stay `upscale`.
 
-```bash
-pip install -e .
-pip install -e ".[server,mcp]"
-# tip without cloning: pip install "git+https://github.com/wwylon/upscale.git"
-```
+## Proof — detail crops
+
+Each panel is three columns: **source crop** → **bicubic** → **tileupscale** (two detail rows). Teal **display ×2** is nearest-neighbor view zoom only. Higher scales use smaller crops (96 → 48 → 24 px). Model **`4x-spanx4-ch48`** (SPAN) — fits a **6 GB** GPU with tiled inference.
+
+![Detail crops ×8](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x8.png)
+
+![Detail crops ×16](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x16.png)
+
+![Detail crops ×32](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x32.png)
+
+## Web UI
+
+![Simple web UI](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/ui-simple.png)
+
+`upscale serve` opens Simple view at `http://127.0.0.1:8787/en/` (Advanced + Models one click away).
 
 ## First win
 
 ```bash
 upscale upscale input.png output.png --scale 4 --cpu
+upscale models list
+upscale suggest input.png
+upscale compare input.png --scale 4
+upscale mcp
 ```
 
-Use `--target-size 8000` for a target long edge instead of a factor, drop `--cpu` to use the GPU, and `--fast` for the quick SPAN model. Models download on first use and are hash-verified.
+Use `--target-size 8000` for a target long edge, drop `--cpu` for GPU, `--fast` for SPAN. Models download on first use and are hash-verified.
 
-```bash
-upscale models list              # built-in models
-upscale suggest input.png        # heuristic model pick
-upscale serve                    # local web UI at http://127.0.0.1:8787/en/
-upscale mcp                      # MCP tools over stdio
-```
-
-Equivalent module form: `python -m upscale upscale ...`
+From a clone: `pip install -e ".[server,mcp]"` or `pip install "git+https://github.com/wwylon/tileupscale.git"`.
 
 ## Highlights
 
 - Exact scale (`--scale`) or target long edge (`--target-size`); chained 4× passes + exact finish
 - Seam-free feather-blended tiles; VRAM-aware tile size; memmap / between-pass spill; strip resume
-- Output budget ~200 megapixels (e.g. ~14k×14k square); BigTIFF when long edge needs it
+- Output budget ~200 megapixels; BigTIFF when long edge needs it
 - Formats: PNG, JPEG, WebP, TIFF/BigTIFF, BMP, TGA, PSD/PSB, JPEG 2000
-- `upscale compare` / suggest / estimate — neural models and classical (bicubic, Lanczos, …)
 - CLI, local web UI (`upscale serve`), MCP; no telemetry
 
 ## Library
@@ -83,8 +88,6 @@ execute(UpscaleConfig(input="in.png", output="out.png", scale=4, cpu=True))
 
 ## Tests
 
-Local gate (also in [CONTRIBUTING.md](CONTRIBUTING.md) / `publish.manifest.yaml`):
-
 ```bash
 uv sync --locked --extra dev --extra server --extra mcp
 uv run ruff check upscale tests
@@ -93,15 +96,4 @@ uv run pytest -q
 uv run python scripts/cpu_smoke.py
 ```
 
-GitHub Actions are disabled to save minutes; run the gate locally (or `workflow_dispatch` if re-enabled) before publish.
-
 MIT licensed. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
-
-## Verify
-
-```bash
-uv run pytest -q
-```
-
-Or: python -m manager verify upscale --tier prereq. Contract: [project.manifest.yaml](project.manifest.yaml).
-

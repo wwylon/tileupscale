@@ -6,6 +6,14 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-11-30
+
+### Changed
+
+- Marketing refresh: new hero/social/icon/wordmark, Simple Web UI screenshot, clearer compare legends, CLI/Web/MCP-first landing and README.
+- README images use absolute `raw.githubusercontent.com/wwylon/tileupscale` URLs so PyPI renders the hero.
+- Repository URLs and badges point at `wwylon/tileupscale`.
+
 ## [0.6.1] - 2026-11-30
 
 ### Changed

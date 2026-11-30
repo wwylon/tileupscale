@@ -1,0 +1,29 @@
+# tileupscale
+
+> Local AI image upscaler: seam-free feather-blended tiles, low-VRAM safe, CLI + Web UI + MCP. Homepage https://tileupscale.dev/ · GitHub https://github.com/wwylon/tileupscale · PyPI https://pypi.org/project/tileupscale/
+
+## Install
+
+```bash
+pip install tileupscale
+pip install "tileupscale[server]"   # Web UI
+pip install "tileupscale[mcp]"      # MCP stdio
+upscale upscale input.png output.png --scale 4
+upscale serve                       # http://127.0.0.1:8787/en/
+upscale mcp
+```
+
+## CLI (common)
+
+- `upscale upscale IN OUT --scale N | --target-size PX` — chain 4× passes; `--cpu`, `--fast`
+- `upscale compare IN --scale N` — models + classical
+- `upscale suggest IN` / estimate / preflight — pick model, check VRAM
+- `upscale models list`
+
+## MCP
+
+Stdio server: `upscale mcp`. Tools cover upscale/batch/compare/models/system/help/cancel. Full HTTP job API via `upscale serve` — see https://github.com/wwylon/tileupscale/blob/main/docs/api.md
+
+## Limits
+
+~200 megapixel output budget; BigTIFF for huge frames; no telemetry (one-time model download only).

@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>tileupscale — seam-free local AI upscale</title>
-  <meta name="description" content="Seam-free tiled AI upscale on your machine—to any target size up to ~200 megapixels—with built-in classical and model compare. CLI, web UI, MCP. Nothing phones home.">
+  <title>tileupscale — local AI upscale without OOM</title>
+  <meta name="description" content="Upscale images to any resolution locally—seam-free feather-blended tiles, low-VRAM safe. CLI, Python, Web UI, and MCP. Nothing phones home.">
   <meta property="og:title" content="tileupscale">
-  <meta property="og:description" content="Seam-free tiled AI upscale on your machine—to any target size up to ~200 MP—with classical and model compare. Nothing phones home.">
+  <meta property="og:description" content="Upscale to any resolution locally—seam-free tiles, low VRAM, CLI + Web UI + MCP. No cloud uploads.">
   <meta property="og:image" content="https://tileupscale.dev/social.jpg">
   <meta property="og:url" content="https://tileupscale.dev/">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="tileupscale">
-  <meta name="twitter:description" content="Seam-free tiled AI upscale—up to ~200 MP—with model and classical compare. Local, no telemetry.">
+  <meta name="twitter:description" content="Local AI upscale—seam-free tiles, low VRAM, CLI + Web UI + MCP.">
   <meta name="twitter:image" content="https://tileupscale.dev/social.jpg">
   <link rel="canonical" href="https://tileupscale.dev/">
+  <link rel="icon" href="icon.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;550;650;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
@@ -277,62 +278,87 @@
   <header class="hero-plane">
     <div class="hero-inner">
       <p class="brand-name">tile<span>upscale</span></p>
-      <h1 class="headline">Seam-free AI upscale on your machine</h1>
+      <h1 class="headline">Upscale images to any resolution. Locally, seam-free, without running out of VRAM.</h1>
       <p class="support">
-        Any target scale up to ~200 megapixels, feather-blended tiles, and built-in
-        classical vs model compare. Nothing phones home.
+        Chains Real-ESRGAN, HAT, and SPAN with feather-blended overlapping tiles and automatic
+        VRAM sizing. Run it from the <strong>CLI</strong>, Python, a local <strong>Web UI</strong>,
+        or an <strong>MCP</strong> server—100% on your hardware.
       </p>
       <div class="cta">
         <a class="primary" href="#install">Install</a>
-        <a class="secondary" href="https://github.com/wwylon/tileupscale#install">GitHub</a>
+        <a class="secondary" href="#ui">Web UI</a>
+        <a class="secondary" href="https://github.com/wwylon/tileupscale">GitHub</a>
         <a class="secondary" href="https://pypi.org/project/tileupscale/">PyPI</a>
       </div>
     </div>
   </header>
 
   <main class="band">
+    <section aria-labelledby="why-heading">
+      <h2 id="why-heading">Built for real hardware</h2>
+      <p class="lead">Local-first upscaling that survives big outs on a 6&nbsp;GB laptop GPU—or CPU.</p>
+      <ul class="points">
+        <li><strong>Zero tile seams, any target scale</strong> — chained passes with feather-blended overlap to exact <code>--scale</code> or <code>--target-size</code>.</li>
+        <li><strong>Low-VRAM + disk spill</strong> — tile size follows free VRAM; giant intermediates spill to disk so you avoid CUDA OOM.</li>
+        <li><strong>Production formats</strong> — PNG/JPEG/WebP/TIFF/BigTIFF, BMP, TGA, PSD/PSB, JPEG&nbsp;2000; alpha preserved; ~200&nbsp;MP output budget.</li>
+        <li><strong>Every interface</strong> — CLI, Python library, multi-language Web UI + job API, and stdio MCP for agents.</li>
+      </ul>
+    </section>
+
     <section aria-labelledby="proof-heading">
       <h2 id="proof-heading">Proof — detail crops ×8 / ×16 / ×32</h2>
       <p class="lead">
-        Small patches only (never full frames): bicubic vs tileupscale, then nearest-neighbor
-        <strong>display ×2</strong> so edges stay readable. Crop edge shrinks at higher scales
-        (96 → 48 → 24&nbsp;px) so panels stay comparable on screen.
+        How to read each panel: three columns left→right are the <strong>source crop</strong> (blocky),
+        <strong>bicubic</strong> (smooth/blurry), and <strong>tileupscale</strong> (sharp recovery).
+        Two rows are two patches from the same image. The teal <strong>display ×2</strong> badge is
+        nearest-neighbor zoom for reading on screen—not another upscale pass. Higher scales use a
+        smaller source crop (96 → 48 → 24&nbsp;px) so the panel stays the same size while the model does more work.
+        Model: <code>4x-spanx4-ch48</code> (SPAN); tiled inference fits a <strong>6&nbsp;GB</strong> GPU.
       </p>
       <div class="proof-wrap">
         <img
           src="compare-x8.png"
           width="4664"
           height="3172"
-          alt="×8: crop vs bicubic vs tileupscale for two detail patches; display ×2">
-        <p class="proof-cap"><strong>×8</strong> — crop 96&nbsp;px · model <code>4x-spanx4-ch48</code> (SPAN) · fits a 6&nbsp;GB GPU · display ×2 nearest.</p>
+          alt="×8 panel: left source 96px crop, middle bicubic, right tileupscale; two detail rows; display ×2">
+        <p class="proof-cap"><strong>×8</strong> — 96&nbsp;px patches upscaled 8×. Compare soft bicubic mush to tileupscale edges and lettering. Display ×2 is view zoom only.</p>
       </div>
       <div class="proof-wrap" style="margin-top:1rem">
         <img
           src="compare-x16.png"
           width="4664"
           height="3172"
-          alt="×16: crop vs bicubic vs tileupscale for two detail patches; display ×2">
-        <p class="proof-cap"><strong>×16</strong> — crop 48&nbsp;px · same model · same 6&nbsp;GB-class card.</p>
+          alt="×16 panel: left source 48px crop, middle bicubic, right tileupscale; two detail rows; display ×2">
+        <p class="proof-cap"><strong>×16</strong> — 48&nbsp;px crops (same regions, centered). Same SPAN model on a 6&nbsp;GB-class card; bicubic collapses while tiled passes stay sharp.</p>
       </div>
       <div class="proof-wrap" style="margin-top:1rem">
         <img
           src="compare-x32.png"
           width="4664"
           height="3172"
-          alt="×32: crop vs bicubic vs tileupscale for two detail patches; display ×2">
-        <p class="proof-cap"><strong>×32</strong> — crop 24&nbsp;px · same model · tiled so it stays within 6&nbsp;GB VRAM.</p>
+          alt="×32 panel: left source 24px crop, middle bicubic, right tileupscale; two detail rows; display ×2">
+        <p class="proof-cap"><strong>×32</strong> — 24&nbsp;px crops. Chained 4× passes still recover structure where bicubic is a smear; VRAM stays bounded by tiling.</p>
       </div>
     </section>
 
-    <section aria-labelledby="size-heading">
-      <h2 id="size-heading">Large local outs — honestly capped</h2>
+    <section id="ui" aria-labelledby="ui-heading">
+      <h2 id="ui-heading">CLI for scripts — Web UI for hands-on work</h2>
       <p class="lead">
-        Built for print-scale work on your GPU or CPU, not an “unlimited” cloud claim.
+        Same engine either way. Scripts and agents use the CLI or MCP; drop a file in the browser when you want to explore.
       </p>
-      <ul class="points">
-        <li><strong>~200 megapixel output budget</strong> — e.g. ~14&nbsp;142×14&nbsp;142 square, or 10&nbsp;000×20&nbsp;000.</li>
-        <li><strong>BigTIFF when it matters</strong> — auto TIFF / BigTIFF past a 20k long edge.</li>
-        <li><strong>Feather-tiled inference</strong> — overlapping tiles blend so seams stay invisible; VRAM-aware tile size, memmap / between-pass spill, strip resume.</li>
+      <div class="proof-wrap">
+        <img
+          src="ui-simple.png"
+          width="1440"
+          height="900"
+          alt="tileupscale Simple web UI: drop zone Make a small image big, content type and scale controls">
+        <p class="proof-cap"><code>upscale serve</code> → <code>http://127.0.0.1:8787/en/</code> — Simple view (Advanced and Models one click away). No account; nothing leaves the machine except one-time model download.</p>
+      </div>
+      <ul class="points" style="margin-top:1.25rem">
+        <li><strong>CLI + library</strong> — <code>pip install tileupscale</code>; command and import stay <code>upscale</code>.</li>
+        <li><strong>Web UI + job API</strong> — <code>pip install "tileupscale[server]"</code> then <code>upscale serve</code>.</li>
+        <li><strong>MCP</strong> — <code>upscale mcp</code> for Claude Desktop / Cursor agents without blocking the chat turn.</li>
+        <li><strong>Compare / suggest / estimate</strong> — neural models and classical (bicubic, Lanczos, …) in one tool.</li>
       </ul>
     </section>
 
@@ -351,38 +377,13 @@
       </ul>
     </section>
 
-    <section aria-labelledby="compare-heading">
-      <h2 id="compare-heading">Compare models — and classical</h2>
-      <p class="lead">
-        Shop weights and baselines in one local tool instead of exporting to three apps.
-      </p>
-      <ul class="points">
-        <li><strong><code>upscale compare</code></strong> — neural models side by side, plus bicubic / Lanczos rows.</li>
-        <li><strong>suggest / estimate / preflight</strong> — pick a model and check VRAM before a long run.</li>
-        <li><strong>Same CLI for fair A/B</strong> — <code>--algorithm bicubic</code> next to Real-ESRGAN / HAT / SPAN / your <code>.pth</code>.</li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="local-heading">
-      <h2 id="local-heading">Local: CLI, web UI, agents</h2>
-      <p class="lead">
-        Runs on your machine (Linux, Windows, macOS with Python). Open the UI in Chrome or Safari on the same LAN—no account.
-      </p>
-      <ul class="points">
-        <li><strong>CLI + library</strong> — <code>pip install tileupscale</code>; command and import stay <code>upscale</code>.</li>
-        <li><strong><code>upscale serve</code></strong> — loopback FastAPI UI for interactive work.</li>
-        <li><strong>MCP</strong> — agents submit and wait without blocking the chat turn.</li>
-        <li><strong>No telemetry</strong> — only the one-time model download leaves the box.</li>
-      </ul>
-    </section>
-
     <section id="install" aria-labelledby="install-heading">
       <h2 id="install-heading">Install</h2>
-      <p class="lead">PyPI name <code>tileupscale</code>. First install pulls PyTorch (large).</p>
+      <p class="lead">PyPI name <code>tileupscale</code>. First install pulls PyTorch (large). Windows also has an ONNX desktop build without PyTorch.</p>
       <pre class="install">pip install tileupscale
 upscale upscale input.png output.png --scale 8
-upscale compare input.png --scale 4
-upscale serve</pre>
+upscale serve
+upscale mcp</pre>
     </section>
 
     <p class="note">

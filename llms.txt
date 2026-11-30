@@ -1,19 +1,21 @@
 # tileupscale
 
-> Seam-free tiled AI upscale on your machine. Chains Real-ESRGAN (via spandrel) 4x passes to any target scale up to ~200 megapixels (hard pixel budget); BigTIFF for huge frames; feather-blended overlapping tiles. Built-in classical vs model compare (`upscale compare`), suggest, estimate. Formats: PNG/JPEG/WebP/TIFF/BMP/TGA/PSD·PSB/JP2. PyPI `tileupscale`; import and console script `upscale`. Homepage: https://tileupscale.dev/. No telemetry.
+> Seam-free local AI image upscaling to any resolution without CUDA OOM. Chains Real-ESRGAN / HAT / SPAN (spandrel) with feather-blended tiles, VRAM-aware tiling, disk spill, alpha preservation, BigTIFF. Interfaces: CLI, Python API, local Web UI (`upscale serve`), MCP stdio. PyPI `tileupscale`; import/command `upscale`. Homepage: https://tileupscale.dev/. No telemetry.
 
 ## Docs
 
-- [README](https://github.com/wwylon/upscale/blob/main/README.md): install and quick start
-- [CLI reference](https://github.com/wwylon/upscale/blob/main/docs/cli.md)
-- [HTTP and MCP API](https://github.com/wwylon/upscale/blob/main/docs/api.md)
-- [Development](https://github.com/wwylon/upscale/blob/main/docs/develop.md)
-- [Agent notes](https://github.com/wwylon/upscale/blob/main/AGENTS.md)
+- [README](https://github.com/wwylon/tileupscale/blob/main/README.md): install and quick start
+- [CLI reference](https://github.com/wwylon/tileupscale/blob/main/docs/cli.md)
+- [HTTP and MCP API](https://github.com/wwylon/tileupscale/blob/main/docs/api.md)
+- [Development](https://github.com/wwylon/tileupscale/blob/main/docs/develop.md)
+- [Agent notes](https://github.com/wwylon/tileupscale/blob/main/AGENTS.md)
 
 ## Key facts
 
-- `upscale upscale IN OUT --scale N` or `--target-size PX`; `--cpu` forces CPU
-- `upscale compare`, `upscale suggest`, `upscale serve`, `upscale mcp`
-- Models download on first use and are hash-verified; no telemetry
-- Demo compare panels (`docs/assets/compare-x{8,16,32}.png`): model `4x-spanx4-ch48` (SPAN); fits 6 GB VRAM
+- `upscale upscale IN OUT --scale N` or `--target-size PX`; `--cpu` forces CPU; `--fast` uses SPAN `4x-spanx4-ch48`
+- `upscale serve` → `http://127.0.0.1:8787/en/` (Simple Web UI); needs `tileupscale[server]`
+- `upscale mcp` — MCP tools over stdio for agents; needs `tileupscale[mcp]`
+- `upscale compare`, `upscale suggest`, `upscale estimate` / preflight
+- Output budget ~200 megapixels; formats PNG/JPEG/WebP/TIFF/BigTIFF/BMP/TGA/PSD·PSB/JP2
+- Demo assets: `docs/assets/compare-x{8,16,32}.png` (crop | bicubic | tileupscale columns); `docs/assets/ui-simple.png` (Web UI)
 - License: MIT
