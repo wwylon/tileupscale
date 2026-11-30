@@ -1,6 +1,6 @@
 # tileupscale
 
-> Local AI image upscale. Chains Real-ESRGAN (via spandrel) 4x passes to reach any target scale, with feather-blended overlapping tiles for seam-free output. CPU or NVIDIA GPU. PyPI `tileupscale`; import and console script `upscale`. Homepage: https://tileupscale.dev/
+> Seam-free tiled AI upscale on your machine. Chains Real-ESRGAN (via spandrel) 4x passes to any target scale up to ~200 megapixels (hard pixel budget); BigTIFF for huge frames; feather-blended overlapping tiles. Built-in classical vs model compare (`upscale compare`), suggest, estimate. Formats: PNG/JPEG/WebP/TIFF/BMP/TGA/PSD·PSB/JP2. PyPI `tileupscale`; import and console script `upscale`. Homepage: https://tileupscale.dev/. No telemetry.
 
 ## Docs
 
@@ -13,6 +13,7 @@
 ## Key facts
 
 - `upscale upscale IN OUT --scale N` or `--target-size PX`; `--cpu` forces CPU
-- `upscale serve` starts a local web UI and job API; `upscale mcp` runs MCP tools over stdio
+- `upscale compare`, `upscale suggest`, `upscale serve`, `upscale mcp`
 - Models download on first use and are hash-verified; no telemetry
+- Demo compare panels (`docs/assets/compare-x{8,16,32}.png`): model `4x-spanx4-ch48` (SPAN); fits 6 GB VRAM
 - License: MIT

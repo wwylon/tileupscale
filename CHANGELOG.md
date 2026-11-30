@@ -6,6 +6,13 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-30
+
+### Changed
+
+- Marketing proof panels: static ×8 / ×16 / ×32 detail crops (bicubic vs tileupscale) replace the old GIF; model `4x-spanx4-ch48` (SPAN), fits 6 GB VRAM.
+- Landing (`site/`), README, and `llms.txt` rewritten around those panels, ~200 MP budget, formats, and local compare.
+
 ## [0.6.0] - 2026-11-29
 
 ### Changed

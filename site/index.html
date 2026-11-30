@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>tileupscale — local AI image upscaler</title>
-  <meta name="description" content="Local AI image upscaler: chains Real-ESRGAN passes to any target scale, with feather-blended tiles for seam-free output. CPU or GPU, CLI, web UI and MCP. Package and command: upscale.">
+  <title>tileupscale — seam-free local AI upscale</title>
+  <meta name="description" content="Seam-free tiled AI upscale on your machine—to any target size up to ~200 megapixels—with built-in classical and model compare. CLI, web UI, MCP. Nothing phones home.">
   <meta property="og:title" content="tileupscale">
-  <meta property="og:description" content="Seam-free tiled AI upscale on your machine — chained Real-ESRGAN to any target scale.">
+  <meta property="og:description" content="Seam-free tiled AI upscale on your machine—to any target size up to ~200 MP—with classical and model compare. Nothing phones home.">
   <meta property="og:image" content="https://tileupscale.dev/social.jpg">
   <meta property="og:url" content="https://tileupscale.dev/">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="tileupscale">
-  <meta name="twitter:description" content="Seam-free tiled AI upscale on your machine.">
+  <meta name="twitter:description" content="Seam-free tiled AI upscale—up to ~200 MP—with model and classical compare. Local, no telemetry.">
   <meta name="twitter:image" content="https://tileupscale.dev/social.jpg">
   <link rel="canonical" href="https://tileupscale.dev/">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,7 +28,7 @@
       --teal-dim: #1a8f85;
       --amber: #e9a821;
       --line: #243040;
-      --hero-fade: linear-gradient(180deg, rgba(11, 16, 22, 0.35) 0%, rgba(11, 16, 22, 0.82) 55%, var(--bg) 100%);
+      --hero-fade: linear-gradient(180deg, rgba(11, 16, 22, 0.28) 0%, rgba(11, 16, 22, 0.78) 52%, var(--bg) 100%);
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
@@ -103,7 +103,7 @@
       font-weight: 700;
       font-size: clamp(1.35rem, 3.2vw, 1.85rem);
       letter-spacing: -0.02em;
-      max-width: 24ch;
+      max-width: 22ch;
       opacity: 0;
       animation: rise 0.7s ease 0.22s forwards;
     }
@@ -111,7 +111,7 @@
       margin: 0 0 1.6rem;
       color: var(--muted);
       font-size: 1.08rem;
-      max-width: 36rem;
+      max-width: 38rem;
       opacity: 0;
       animation: rise 0.7s ease 0.34s forwards;
     }
@@ -130,6 +130,7 @@
       text-decoration: none;
       font-weight: 650;
       transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+      min-height: 44px;
     }
     .cta a:hover { transform: translateY(-2px); }
     .cta .primary {
@@ -160,57 +161,81 @@
     .band {
       width: min(960px, 100%);
       margin: 0 auto;
-      padding: 0 1.25rem 4rem;
+      padding: 0 1.25rem 3.25rem;
     }
     .band h2 {
-      margin: 0 0 0.75rem;
+      margin: 0 0 0.65rem;
       font-family: Syne, Figtree, sans-serif;
       font-weight: 700;
-      font-size: 1.35rem;
+      font-size: clamp(1.2rem, 2.5vw, 1.4rem);
       letter-spacing: -0.02em;
     }
-    .band p {
+    .band > section { margin-top: 2.75rem; }
+    .band > section:first-child { margin-top: 0.5rem; }
+    .lead {
       margin: 0 0 1rem;
       color: var(--muted);
       max-width: 40rem;
     }
     .points {
       list-style: none;
-      margin: 1.25rem 0 0;
+      margin: 1rem 0 0;
       padding: 0;
       display: grid;
-      gap: 0.85rem;
+      gap: 0.75rem;
     }
     .points li {
       padding-left: 1.1rem;
       border-left: 3px solid var(--teal-dim);
       color: var(--fg);
-      max-width: 40rem;
+      max-width: 42rem;
     }
     .points li strong { font-weight: 650; }
 
-    .demo-wrap {
-      margin: 2rem 0 0;
+    .formats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.55rem;
+      margin: 1rem 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .formats li {
+      font-size: 0.92rem;
+      color: var(--muted);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0.28rem 0.55rem;
+      background: var(--bg-elev);
+    }
+    .formats li em {
+      font-style: normal;
+      color: var(--teal);
+      font-weight: 650;
+    }
+
+    .proof-wrap {
+      margin: 1.25rem 0 0;
       border: 1px solid var(--line);
       border-radius: 12px;
       overflow: hidden;
       background: var(--bg-elev);
     }
-    .demo-wrap img {
+    .proof-wrap img {
       display: block;
       width: 100%;
       height: auto;
     }
-    .demo-cap {
+    .proof-cap {
       margin: 0;
-      padding: 0.65rem 0.9rem;
-      font-size: 0.9rem;
+      padding: 0.75rem 0.95rem;
+      font-size: 0.92rem;
       color: var(--muted);
       border-top: 1px solid var(--line);
     }
 
     pre.install {
-      margin: 1.5rem 0 0;
+      margin: 1.25rem 0 0;
       background: var(--bg-elev);
       border: 1px solid var(--line);
       border-radius: 10px;
@@ -218,12 +243,13 @@
       overflow-x: auto;
       color: var(--fg);
       font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       line-height: 1.55;
+      -webkit-overflow-scrolling: touch;
     }
 
     .note {
-      margin-top: 2rem;
+      margin-top: 2.25rem;
       color: var(--muted);
       font-size: 0.95rem;
       max-width: 42rem;
@@ -240,6 +266,11 @@
     }
     footer a { color: var(--teal); text-decoration: none; }
     footer a:hover { text-decoration: underline; }
+
+    @media (max-width: 560px) {
+      .hero-inner { padding-bottom: 2.5rem; }
+      .headline { max-width: none; }
+    }
   </style>
 </head>
 <body>
@@ -248,54 +279,122 @@
       <p class="brand-name">tile<span>upscale</span></p>
       <h1 class="headline">Seam-free AI upscale on your machine</h1>
       <p class="support">
-        Chained Real-ESRGAN passes to any target scale, with feather-blended overlapping tiles
-        so large outputs have no seams.
+        Any target scale up to ~200 megapixels, feather-blended tiles, and built-in
+        classical vs model compare. Nothing phones home.
       </p>
       <div class="cta">
-        <a class="primary" href="https://github.com/wwylon/upscale#install">Install</a>
-        <a class="secondary" href="https://github.com/wwylon/upscale/blob/main/docs/cli.md">CLI reference</a>
+        <a class="primary" href="#install">Install</a>
+        <a class="secondary" href="https://github.com/wwylon/upscale#install">GitHub</a>
         <a class="secondary" href="https://pypi.org/project/tileupscale/">PyPI</a>
       </div>
     </div>
   </header>
 
   <main class="band">
-    <section aria-labelledby="why-heading">
-      <h2 id="why-heading">Why tileupscale</h2>
-      <p>
-        Built for local CPU or NVIDIA GPU work — nothing leaves your machine except the
-        one-time model download.
+    <section aria-labelledby="proof-heading">
+      <h2 id="proof-heading">Proof — detail crops ×8 / ×16 / ×32</h2>
+      <p class="lead">
+        Small patches only (never full frames): bicubic vs tileupscale, then nearest-neighbor
+        <strong>display ×2</strong> so edges stay readable. Crop edge shrinks at higher scales
+        (96 → 48 → 24&nbsp;px) so panels stay comparable on screen.
+      </p>
+      <div class="proof-wrap">
+        <img
+          src="compare-x8.png"
+          width="4664"
+          height="3172"
+          alt="×8: crop vs bicubic vs tileupscale for two detail patches; display ×2">
+        <p class="proof-cap"><strong>×8</strong> — crop 96&nbsp;px · model <code>4x-spanx4-ch48</code> (SPAN) · fits a 6&nbsp;GB GPU · display ×2 nearest.</p>
+      </div>
+      <div class="proof-wrap" style="margin-top:1rem">
+        <img
+          src="compare-x16.png"
+          width="4664"
+          height="3172"
+          alt="×16: crop vs bicubic vs tileupscale for two detail patches; display ×2">
+        <p class="proof-cap"><strong>×16</strong> — crop 48&nbsp;px · same model · same 6&nbsp;GB-class card.</p>
+      </div>
+      <div class="proof-wrap" style="margin-top:1rem">
+        <img
+          src="compare-x32.png"
+          width="4664"
+          height="3172"
+          alt="×32: crop vs bicubic vs tileupscale for two detail patches; display ×2">
+        <p class="proof-cap"><strong>×32</strong> — crop 24&nbsp;px · same model · tiled so it stays within 6&nbsp;GB VRAM.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="size-heading">
+      <h2 id="size-heading">Large local outs — honestly capped</h2>
+      <p class="lead">
+        Built for print-scale work on your GPU or CPU, not an “unlimited” cloud claim.
       </p>
       <ul class="points">
-        <li><strong>Exact scale or long edge</strong> — <code>--scale</code> or <code>--target-size</code>; extra passes only when needed.</li>
-        <li><strong>Seam-free tiles</strong> — overlapping tiles are feather-blended; tile size follows free VRAM.</li>
-        <li><strong>Swappable models</strong> — Real-ESRGAN family, HAT, SPAN, community weights, or your own <code>.pth</code>.</li>
-        <li><strong>CLI, web UI, MCP</strong> — local job API and agent tools; no telemetry.</li>
+        <li><strong>~200 megapixel output budget</strong> — e.g. ~14&nbsp;142×14&nbsp;142 square, or 10&nbsp;000×20&nbsp;000.</li>
+        <li><strong>BigTIFF when it matters</strong> — auto TIFF / BigTIFF past a 20k long edge.</li>
+        <li><strong>Feather-tiled inference</strong> — overlapping tiles blend so seams stay invisible; VRAM-aware tile size, memmap / between-pass spill, strip resume.</li>
       </ul>
-      <div class="demo-wrap">
-        <img
-          src="https://raw.githubusercontent.com/wwylon/upscale/main/docs/assets/demo.gif"
-          width="960"
-          height="540"
-          alt="tileupscale: a small source image upscaled 4x with detail recovered">
-        <p class="demo-cap">Before/after — 160px source upscaled 4× on your machine.</p>
-      </div>
+    </section>
+
+    <section aria-labelledby="formats-heading">
+      <h2 id="formats-heading">Formats that print and archive</h2>
+      <p class="lead">Raster in and out — including studio formats most CLI upscalers skip.</p>
+      <ul class="formats" aria-label="Supported formats">
+        <li>PNG</li>
+        <li>JPEG</li>
+        <li>WebP</li>
+        <li>TIFF / <em>BigTIFF</em></li>
+        <li>BMP</li>
+        <li>TGA</li>
+        <li><em>PSD / PSB</em></li>
+        <li><em>JPEG 2000</em></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="compare-heading">
+      <h2 id="compare-heading">Compare models — and classical</h2>
+      <p class="lead">
+        Shop weights and baselines in one local tool instead of exporting to three apps.
+      </p>
+      <ul class="points">
+        <li><strong><code>upscale compare</code></strong> — neural models side by side, plus bicubic / Lanczos rows.</li>
+        <li><strong>suggest / estimate / preflight</strong> — pick a model and check VRAM before a long run.</li>
+        <li><strong>Same CLI for fair A/B</strong> — <code>--algorithm bicubic</code> next to Real-ESRGAN / HAT / SPAN / your <code>.pth</code>.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="local-heading">
+      <h2 id="local-heading">Local: CLI, web UI, agents</h2>
+      <p class="lead">
+        Runs on your machine (Linux, Windows, macOS with Python). Open the UI in Chrome or Safari on the same LAN—no account.
+      </p>
+      <ul class="points">
+        <li><strong>CLI + library</strong> — <code>pip install tileupscale</code>; command and import stay <code>upscale</code>.</li>
+        <li><strong><code>upscale serve</code></strong> — loopback FastAPI UI for interactive work.</li>
+        <li><strong>MCP</strong> — agents submit and wait without blocking the chat turn.</li>
+        <li><strong>No telemetry</strong> — only the one-time model download leaves the box.</li>
+      </ul>
+    </section>
+
+    <section id="install" aria-labelledby="install-heading">
+      <h2 id="install-heading">Install</h2>
+      <p class="lead">PyPI name <code>tileupscale</code>. First install pulls PyTorch (large).</p>
       <pre class="install">pip install tileupscale
-upscale upscale input.png output.png --scale 4
+upscale upscale input.png output.png --scale 8
+upscale compare input.png --scale 4
 upscale serve</pre>
     </section>
 
     <p class="note">
-      PyPI <strong>tileupscale</strong>; import and command stay
-      <code>upscale</code> (<a href="https://pypi.org/project/tileupscale/">PyPI</a>).
-      Not related to other projects named “upscaler” on GitHub or PyPI.
+      Not a hosted SaaS upscaler. Not locked to a single 2×/4× step —
+      chained Real-ESRGAN passes (via spandrel) reach the scale you ask for, then finish exactly.
     </p>
   </main>
 
   <footer>
     MIT · <a href="https://github.com/wwylon/upscale">github.com/wwylon/upscale</a>
     · <a href="https://pypi.org/project/tileupscale/">PyPI</a>
-    · Mirror also at <a href="https://wwylon.github.io/upscale/">wwylon.github.io/upscale</a>
+    · <a href="https://wwylon.github.io/upscale/">github.io mirror</a>
   </footer>
 </body>
 </html>

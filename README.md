@@ -5,13 +5,19 @@
 [![PyPI](https://img.shields.io/pypi/v/tileupscale)](https://pypi.org/project/tileupscale/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Local AI image upscale. Chains Real-ESRGAN passes (via [spandrel](https://github.com/chaiNNer-org/spandrel)) to reach any target scale, with feather-blended overlapping tiles so large outputs have no seams. Runs on CPU or an NVIDIA GPU; nothing leaves your machine except the one-time model download.
+Seam-free tiled AI upscale on your machine—to any target scale up to ~200 megapixels—with built-in classical and model compare. Chains Real-ESRGAN passes (via [spandrel](https://github.com/chaiNNer-org/spandrel)); overlapping tiles are feather-blended. Runs on CPU or an NVIDIA GPU; nothing leaves your machine except the one-time model download.
 
 Homepage: [tileupscale.dev](https://tileupscale.dev/)
 
 ![tileupscale hero](docs/assets/hero.jpg)
 
-![Before/after: 160px source upscaled 4x](docs/assets/demo.gif)
+![Detail crops ×8: source vs bicubic vs tileupscale (display ×2 nearest)](https://raw.githubusercontent.com/wwylon/upscale/main/docs/assets/compare-x8.png)
+
+![Detail crops ×16](https://raw.githubusercontent.com/wwylon/upscale/main/docs/assets/compare-x16.png)
+
+![Detail crops ×32](https://raw.githubusercontent.com/wwylon/upscale/main/docs/assets/compare-x32.png)
+
+Compare panels use model **`4x-spanx4-ch48`** (SPAN) — light enough for a **6 GB** GPU (tiled inference).
 
 > PyPI distribution **tileupscale**. Import and command stay `upscale`. Not related to other projects named "upscaler" on GitHub or PyPI.
 
@@ -53,12 +59,12 @@ Equivalent module form: `python -m upscale upscale ...`
 
 ## Highlights
 
-- Exact scale (`--scale`) or target long edge (`--target-size`); extra passes only when needed
-- Tile size chosen from free VRAM; very large frames spill to disk between passes
-- Swappable models: Real-ESRGAN family, HAT, SPAN, community weights, or your own `.pth`
-- Large outputs saved as BigTIFF; alpha preserved
-- Web UI in several languages; Windows desktop build uses ONNX Runtime (no PyTorch)
-- No telemetry
+- Exact scale (`--scale`) or target long edge (`--target-size`); chained 4× passes + exact finish
+- Seam-free feather-blended tiles; VRAM-aware tile size; memmap / between-pass spill; strip resume
+- Output budget ~200 megapixels (e.g. ~14k×14k square); BigTIFF when long edge needs it
+- Formats: PNG, JPEG, WebP, TIFF/BigTIFF, BMP, TGA, PSD/PSB, JPEG 2000
+- `upscale compare` / suggest / estimate — neural models and classical (bicubic, Lanczos, …)
+- CLI, local web UI (`upscale serve`), MCP; no telemetry
 
 ## Library
 
