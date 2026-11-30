@@ -10,10 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 from png_fixtures import TINY_PNG
 
-from upscale.checkpoint import list_checkpoints
-from upscale.compare import build_variants
-from upscale.job_prep import MAX_OUTPUT_PIXELS
-from upscale.server import app
+from tileupscale.checkpoint import list_checkpoints
+from tileupscale.compare import build_variants
+from tileupscale.job_prep import MAX_OUTPUT_PIXELS
+from tileupscale.server import app
 
 
 @pytest.fixture
@@ -30,8 +30,8 @@ def test_list_checkpoints_corrupt_json(tmp_path: Path):
 
 def test_batch_algorithm_naming_token(tmp_path: Path):
     """When --algorithm is set, name patterns should use the algorithm token."""
-    from upscale.config import UpscaleConfig
-    from upscale.naming import resolve_output_path
+    from tileupscale.config import UpscaleConfig
+    from tileupscale.naming import resolve_output_path
 
     cfg = UpscaleConfig(algorithm="lanczos3", model="RealESRGAN_x4plus", scale=2.0)
     model_token = cfg.algorithm if cfg.algorithm else cfg.model
@@ -137,7 +137,7 @@ def test_api_preflight(client: TestClient):
 
 
 def test_alpha_policy_lanczos():
-    from upscale.alpha_policy import upsample_alpha
+    from tileupscale.alpha_policy import upsample_alpha
 
     a = np.full((8, 8), 200, dtype=np.uint8)
     out = upsample_alpha(a, scale=2.0, target_w=16, target_h=16, sr_alpha=False)
@@ -153,7 +153,7 @@ def test_help_backends_topic(client: TestClient):
 
 
 def test_memmap_util_spill(tmp_path: Path):
-    from upscale.memmap_util import is_memmap, materialize, spill_uint8_rows
+    from tileupscale.memmap_util import is_memmap, materialize, spill_uint8_rows
 
     arr = np.arange(12, dtype=np.uint8).reshape(3, 4)
     dest = tmp_path / "x.bin"

@@ -65,12 +65,12 @@ def _cfg(
 
 
 def build_mcp() -> Any:
-    """Create and configure the FastMCP application (requires ``upscale[mcp]``)."""
+    """Create and configure the FastMCP application (requires ``tileupscale[mcp]``)."""
     if FastMCP is None:
         raise ImportError("Install MCP support: pip install 'tileupscale[mcp]'")
 
     mcp = FastMCP(
-        "upscale",
+        "tileupscale",
         instructions=(
             "Tools to upscale images with Real-ESRGAN / spandrel models, "
             "batch folders, compare models, and read bundled help topics."
@@ -263,7 +263,7 @@ def mcp_tool_catalog() -> dict[str, Any]:
         "cancel_job",
     ]
     return {
-        "transport_stdio": "upscale mcp",
+        "transport_stdio": "tileupscale mcp",
         "tools": tools,
         "help_topics": topics,
         "note": "Streamable HTTP MCP can be enabled via FastMCP; stdio is the default agent transport.",
@@ -271,7 +271,7 @@ def mcp_tool_catalog() -> dict[str, Any]:
 
 
 def run_stdio() -> None:
-    """Entry point for ``upscale mcp``."""
+    """Entry point for ``tileupscale mcp``."""
     build_mcp().run(transport="stdio")
 
 

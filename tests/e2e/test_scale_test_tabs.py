@@ -13,7 +13,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 
 @pytest.mark.e2e
 def test_test_tab_hides_size():
-    """Set UPSCALE_E2E_URL to a running `upscale serve` base (e.g. http://127.0.0.1:8787/en/)."""
+    """Set UPSCALE_E2E_URL to a running `tileupscale serve` base (e.g. http://127.0.0.1:8787/en/)."""
     url = os.environ.get("UPSCALE_E2E_URL", "").strip()
     if not url:
         pytest.skip("Set UPSCALE_E2E_URL to run Playwright Scale/Test smoke")

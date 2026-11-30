@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tileupscale"
-version = "0.6.2"
+version = "0.7.0"
 description = "Local AI image upscaler: chained Real-ESRGAN passes to any scale, seam-free feather-blended tiles"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -70,10 +70,12 @@ vectorize = ["vtracer>=0.6", "pyautotrace>=0.0.7", "resvg_py>=0.2"]
 all = ["tileupscale[ui,server,mcp,desktop,slim,dev,classical,vectorize]"]
 
 [project.scripts]
-upscale = "upscale.cli:cli"
+tileupscale = "tileupscale.cli:cli"
+# Deprecated alias kept for scripts and MCP configs written before 0.7.
+upscale = "tileupscale.cli:cli"
 
 [tool.setuptools.packages.find]
-include = ["upscale*"]
+include = ["tileupscale*", "upscale"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

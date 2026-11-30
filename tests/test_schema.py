@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from upscale.schema import (
+from tileupscale.schema import (
     LANGUAGE_CATALOG,
     JobSettings,
     NamePattern,

@@ -25,7 +25,7 @@ jobs:
       - name: Mypy
         run: mypy --follow-imports=silent upscale/schema.py upscale/job_prep.py upscale/config.py upscale/naming.py upscale/api
       - name: CLI help
-        run: upscale --help && upscale models list
+        run: upscale --help && tileupscale models list
       - name: Pytest
         run: pytest
       - name: CPU smoke

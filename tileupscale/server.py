@@ -826,7 +826,7 @@ _compare_lock = threading.Lock()
 
 
 
-from upscale.api import include_routers
+from tileupscale.api import include_routers
 
 include_routers(app)
 

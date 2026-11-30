@@ -16,7 +16,7 @@
 </helmet>
 <div style="min-height:100vh;color:var(--color-text);font-family:var(--font-body)">
   <header style="display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:16px 24px;border-bottom:2px solid var(--color-divider);flex-wrap:wrap">
-    <div style="display:flex;align-items:baseline;gap:16px"><span style="font-family:var(--font-heading);font-weight:800;font-size:22px;letter-spacing:-0.02em">UPSCALE<span style="color:var(--color-accent)">.</span></span><span style="font-size:13px" data-i18n="cli.title">Command line</span></div>
+    <div style="display:flex;align-items:baseline;gap:16px"><span style="font-family:var(--font-heading);font-weight:700;font-size:22px;letter-spacing:-0.03em">tile<span style="color:var(--color-accent)">upscale</span></span><span style="font-size:13px" data-i18n="cli.title">Command line</span></div>
     <div style="display:flex;gap:16px;align-items:center"><select class="input" aria-label="Language" data-i18n-aria-label="settings.language" value="{{ lang }}" onChange="{{ onLang }}" style="width:auto;min-height:0;padding:4px 8px"><option value="en">English</option><option value="pl">Polski</option><option value="zh">中文</option><option value="ar">العربية</option></select><a href="./" style="font-size:14px">← <span data-i18n="nav.back">Back to upscaler</span></a></div>
   </header>
   <main style="display:flex;flex-wrap:wrap">
@@ -59,22 +59,21 @@ class Component extends DCLogic {
     try{
       const p=JSON.parse(localStorage.getItem('upscale.prefs')||'{}');
       const r=document.documentElement.style;
-      const dark={'--color-bg':'#1b1a19','--color-surface':'#262423','--color-text':'#f3f2f2','--color-divider':'color-mix(in srgb, #f3f2f2 40%, transparent)','--color-neutral-100':'#2d2b2b','--color-neutral-200':'#3a3737','--color-neutral-300':'#4c4949','--color-neutral-400':'#605d5d','--color-neutral-500':'#7d7979','--color-neutral-600':'#9b9797','--color-neutral-700':'#bab6b6','--color-neutral-800':'#d7d3d3','--color-neutral-900':'#f8f4f4','--color-accent-100':'#4d170e','--color-accent-200':'#7c1405','--color-accent-700':'#ff9783','--color-accent-800':'#ffc4b8'};
-      const isDark=p.theme==='dark'||(p.theme==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
-      for(const k in dark){if(isDark)r.setProperty(k,dark[k]);else r.removeProperty(k);}
+      const isDark=p.theme!=='light'&&!(p.theme==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);
+      document.documentElement.dataset.theme=isDark?'dark':'light';
       r.setProperty('--fs',({normal:1,larger:1.15,largest:1.3})[p.fsize]||1);
       r.colorScheme=isDark?'dark':'light';
     }catch(e){}
   }
   componentDidMount(){ this.applyStoredPrefs(); }
   EX = [
-    [i18n.t('cli.ex.upscale4.title'), i18n.t('cli.ex.upscale4.note'), 'python -m upscale photo.jpg photo_4x.png --scale 4', 'Loading photo.jpg ...\nDevice: cuda  |  Model: RealESRGAN_x4plus  |  Scale: 4.000x  |  Passes: 1\nAuto tile size: 512\n100%|██████████| 20/20 tiles\nSaved 6000×4000 → photo_4x.png'],
-    [i18n.t('cli.ex.long_edge.title'), i18n.t('cli.ex.long_edge.note'), 'python -m upscale photo.jpg photo_big.tif --target-size 30000', 'Device: cuda  |  Scale: 15.000x  |  Passes: 2\nPass 1/2  100%\nPass 2/2  100%\nLong edge > 20000 px: saving as TIFF (lzw)\nSaved 30000×20000 → photo_big.tif'],
-    [i18n.t('cli.ex.crop.title'), i18n.t('cli.ex.crop.note'), 'python -m upscale photo.jpg crop.png --scale 4 --crop 1200,800,512,512', 'Crop 512×512 at (1200, 800)\n100%|██████████| 1/1 tiles\nSaved 2048×2048 → crop.png'],
-    [i18n.t('cli.ex.compare.title'), i18n.t('cli.ex.compare.note'), 'python -m upscale compare photo.jpg out/ --crop 1200,800,512,512 --models RealESRGAN_x4plus,4x-UltraSharp,4x-spanx4-ch48', 'RealESRGAN_x4plus   4.1 s  → out/RealESRGAN_x4plus.png\n4x-UltraSharp       4.0 s  → out/4x-UltraSharp.png\n4x-spanx4-ch48      0.7 s  → out/4x-spanx4-ch48.png'],
-    [i18n.t('cli.ex.batch.title'), i18n.t('cli.ex.batch.note'), 'python -m upscale batch ./input ./output --scale 4 --format webp --quality 90', 'Found 12 images\n[ 1/12] a.jpg  → output/a_4x.webp\n[ 2/12] b.jpg  → output/b_4x.webp\n...\nDone in 3 min 12 s'],
-    [i18n.t('cli.ex.add.title'), i18n.t('cli.ex.add.note'), 'python -m upscale models add 4x-MyModel https://example.com/4x-MyModel.safetensors --scale 4', 'Downloading 4x-MyModel ...\n100%\nSHA-256 4f1c…e07a saved\nDetected architecture: ESRGAN (RRDB)\nAdded 4x-MyModel to models/registry.json'],
-    [i18n.t('cli.ex.list.title'), i18n.t('cli.ex.list.note'), 'python -m upscale models list', 'RealESRGAN_x4plus          photo   installed\nRealESRGAN_x4plus_anime_6B anime   installed\n4xNomosUni_span_multijpg   photo   not downloaded\n4x-MyModel                 custom  installed']
+    [i18n.t('cli.ex.upscale4.title'), i18n.t('cli.ex.upscale4.note'), 'python -m tileupscale photo.jpg photo_4x.png --scale 4', 'Loading photo.jpg ...\nDevice: cuda  |  Model: RealESRGAN_x4plus  |  Scale: 4.000x  |  Passes: 1\nAuto tile size: 512\n100%|██████████| 20/20 tiles\nSaved 6000×4000 → photo_4x.png'],
+    [i18n.t('cli.ex.long_edge.title'), i18n.t('cli.ex.long_edge.note'), 'python -m tileupscale photo.jpg photo_big.tif --target-size 30000', 'Device: cuda  |  Scale: 15.000x  |  Passes: 2\nPass 1/2  100%\nPass 2/2  100%\nLong edge > 20000 px: saving as TIFF (lzw)\nSaved 30000×20000 → photo_big.tif'],
+    [i18n.t('cli.ex.crop.title'), i18n.t('cli.ex.crop.note'), 'python -m tileupscale photo.jpg crop.png --scale 4 --crop 1200,800,512,512', 'Crop 512×512 at (1200, 800)\n100%|██████████| 1/1 tiles\nSaved 2048×2048 → crop.png'],
+    [i18n.t('cli.ex.compare.title'), i18n.t('cli.ex.compare.note'), 'python -m tileupscale compare photo.jpg out/ --crop 1200,800,512,512 --models RealESRGAN_x4plus,4x-UltraSharp,4x-spanx4-ch48', 'RealESRGAN_x4plus   4.1 s  → out/RealESRGAN_x4plus.png\n4x-UltraSharp       4.0 s  → out/4x-UltraSharp.png\n4x-spanx4-ch48      0.7 s  → out/4x-spanx4-ch48.png'],
+    [i18n.t('cli.ex.batch.title'), i18n.t('cli.ex.batch.note'), 'python -m tileupscale batch ./input ./output --scale 4 --format webp --quality 90', 'Found 12 images\n[ 1/12] a.jpg  → output/a_4x.webp\n[ 2/12] b.jpg  → output/b_4x.webp\n...\nDone in 3 min 12 s'],
+    [i18n.t('cli.ex.add.title'), i18n.t('cli.ex.add.note'), 'python -m tileupscale models add 4x-MyModel https://example.com/4x-MyModel.safetensors --scale 4', 'Downloading 4x-MyModel ...\n100%\nSHA-256 4f1c…e07a saved\nDetected architecture: ESRGAN (RRDB)\nAdded 4x-MyModel to models/registry.json'],
+    [i18n.t('cli.ex.list.title'), i18n.t('cli.ex.list.note'), 'python -m tileupscale models list', 'RealESRGAN_x4plus          photo   installed\nRealESRGAN_x4plus_anime_6B anime   installed\n4xNomosUni_span_multijpg   photo   not downloaded\n4x-MyModel                 custom  installed']
   ];
   OPT = [['--scale, -s','',i18n.t('cli.opt.scale')],['--target-size, -t','',i18n.t('cli.opt.target_size')],['--model, -m','RealESRGAN_x4plus',i18n.t('cli.opt.model')],['--crop',i18n.t('cli.def.whole_image'),i18n.t('cli.opt.crop')],['--strength','1.0',i18n.t('cli.opt.strength')],['--denoise','0.5',i18n.t('cli.opt.denoise')],['--blend-model, --blend','none',i18n.t('cli.opt.blend')],['--tile','auto',i18n.t('cli.opt.tile')],['--overlap','32',i18n.t('cli.opt.overlap')],['--device, --cpu','auto',i18n.t('cli.opt.device')],['--half','off',i18n.t('cli.opt.half')],['--format',i18n.t('cli.def.from_name'),i18n.t('cli.opt.format')],['--quality','90',i18n.t('cli.opt.quality')],['--tiff-compression','lzw',i18n.t('cli.opt.tiff')],['--weights-dir','models/',i18n.t('cli.opt.weights_dir')],['--quiet, -q','',i18n.t('cli.opt.quiet')]];
   renderVals() {

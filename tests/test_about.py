@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from upscale.about import (
+from tileupscale.about import (
     about_payload,
     check_for_updates,
     license_text,

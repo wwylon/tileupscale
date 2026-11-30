@@ -11,7 +11,7 @@ Bootstrap for agents working on the **public** upscale tree.
 
 - Do not invent CLI flags or API routes; check `upscale --help` and `docs/api.md`.
 - Model weights under `models/` are runtime downloads — never commit `.pth` / `.onnx` binaries.
-- Prefer `upscale serve` over legacy Gradio `upscale ui`.
+- Prefer `tileupscale serve` over legacy Gradio `tileupscale ui`.
 
 ## Tests
 

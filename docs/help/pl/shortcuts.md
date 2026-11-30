@@ -1,3 +1,3 @@
 # Skróty
 
-`upscale upscale`, `upscale batch`, `upscale serve`, `upscale mcp`, `upscale suggest`, `upscale benchmark`.
+`tileupscale upscale`, `tileupscale batch`, `tileupscale serve`, `tileupscale mcp`, `tileupscale suggest`, `tileupscale benchmark`.

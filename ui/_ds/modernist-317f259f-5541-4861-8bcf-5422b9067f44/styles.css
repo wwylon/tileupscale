@@ -1,7 +1,71 @@
-/* Modernist — design-system tokens and component classes. This file is the source of truth for the system's look; retune it here and see readme.md. */
-@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
 
+/* Default: "dark lab" — matches tileupscale.dev. The original light Modernist
+   look stays available as [data-theme="light"] (Settings › Theme). */
 :root {
+  color-scheme: dark;
+  --color-bg: #0a0d10;
+  --color-surface: #11161b;
+  --color-text: #eceff1;
+  --color-accent: #2ec4b6;
+  --color-accent-2: #e9a821;
+  --color-divider: color-mix(in srgb, #eceff1 20%, transparent);
+
+  /* Ramps run dark → light on the dark theme, so 100 = quiet fill, 800 = bright ink. */
+  --color-neutral-100: #12171c;
+  --color-neutral-200: #1a2026;
+  --color-neutral-300: #232b33;
+  --color-neutral-400: #2e3842;
+  --color-neutral-500: #4a5866;
+  --color-neutral-600: #6f8091;
+  --color-neutral-700: #9aa8b4;
+  --color-neutral-800: #c3cdd5;
+  --color-neutral-900: #e6ebef;
+
+  --color-accent-100: #0e1f1e;
+  --color-accent-200: #123331;
+  --color-accent-300: #1a514c;
+  --color-accent-400: #1f6e68;
+  --color-accent-500: #26a598;
+  --color-accent-600: #3ad4c5;
+  --color-accent-700: #5fe0d3;
+  --color-accent-800: #9dede4;
+  --color-accent-900: #d2f8f3;
+
+  --color-accent-2-100: #241b08;
+  --color-accent-2-200: #3a2b0c;
+  --color-accent-2-300: #5c4412;
+  --color-accent-2-400: #8a6518;
+  --color-accent-2-500: #c98f1c;
+  --color-accent-2-600: #f0b53a;
+  --color-accent-2-700: #f5c76a;
+  --color-accent-2-800: #f9dca0;
+  --color-accent-2-900: #fcefd3;
+
+  --font-heading: "Geist", system-ui, sans-serif;
+  --font-heading-weight: 700;
+  --font-body: "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Consolas, monospace;
+
+  --space-1: 4.0px;
+  --space-2: 8.0px;
+  --space-3: 12.0px;
+  --space-4: 16.0px;
+  --space-6: 24.0px;
+  --space-8: 32.0px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --shadow-sm: 0 0 0 1px color-mix(in srgb, #eceff1 6%, transparent), 0 1px 2px rgba(0,0,0,.5);
+  --shadow-md: 0 0 0 1px color-mix(in srgb, #eceff1 6%, transparent), 0 6px 18px rgba(0,0,0,.5);
+  --shadow-lg: 0 0 0 1px color-mix(in srgb, #eceff1 8%, transparent), 0 24px 60px rgba(0,0,0,.6);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --font-mono: ui-monospace, Consolas, monospace;
   --color-bg: #f3f2f2;
   --color-surface: #eae9e9;
   --color-text: #201e1d;

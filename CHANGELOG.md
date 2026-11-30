@@ -6,6 +6,17 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
+### Changed
+- Renamed the Python package and command to `tileupscale` (matches the PyPI name). `import tileupscale`, `tileupscale …`, `python -m tileupscale`.
+- Upscaling is now the default command: `tileupscale in.png out.png --scale 8` (the explicit `tileupscale upscale …` still works).
+- Web UI defaults to the dark theme matching tileupscale.dev; light stays available in Settings.
+- Site rebuilt with an interactive before/after slider and WebP crops (~0.6 MB of images instead of ~7 MB).
+
+### Deprecated
+- The `upscale` command, `python -m upscale` and `import upscale` remain as aliases and emit a deprecation warning on import. They will be removed in a future release.
+
 ## [0.6.2] - 2026-11-30
 
 ### Changed

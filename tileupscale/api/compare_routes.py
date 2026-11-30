@@ -14,8 +14,8 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from upscale.api import deps as D
-from upscale.tiling import JobCancelled
+from tileupscale.api import deps as D
+from tileupscale.tiling import JobCancelled
 
 router = APIRouter()
 
@@ -96,7 +96,7 @@ def _compare_worker(
     device: str,
     half: bool,
 ) -> None:
-    from upscale.compare import compare_variants
+    from tileupscale.compare import compare_variants
 
     try:
         # Share the process-wide execute lock so compare never overlaps a job.
@@ -141,8 +141,8 @@ async def api_compare(
     body: str = Form("{}"),
 ) -> dict[str, Any]:
     """Start a crop compare; poll ``GET /api/compare/{id}/status`` until done."""
-    from upscale.compare import build_variants
-    from upscale.schema import CropRect
+    from tileupscale.compare import build_variants
+    from tileupscale.schema import CropRect
 
     try:
         raw = json.loads(body) if body.strip() else {}
@@ -165,7 +165,7 @@ async def api_compare(
     run_id = uuid.uuid4().hex
     run_dir = D.JOBS_ROOT / f"compare-{run_id}"
     run_dir.mkdir(parents=True, exist_ok=True)
-    from upscale.io_utils import is_vector_input, require_raster_suffix
+    from tileupscale.io_utils import is_vector_input, require_raster_suffix
 
     try:
         suffix = require_raster_suffix(file.filename)

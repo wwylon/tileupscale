@@ -18,7 +18,7 @@ a = Analysis(
         ('locales', 'locales'),
         ('docs/help', 'docs/help'),
     ],
-    hiddenimports=['upscale.server', 'uvicorn', 'webview'],
+    hiddenimports=['tileupscale.server', 'uvicorn', 'webview'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

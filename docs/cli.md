@@ -1,12 +1,12 @@
 # Upscale CLI
 
 ```
-upscale upscale INPUT OUTPUT [options]
-upscale batch INPUT_DIR OUTPUT_DIR [options]
-upscale compare INPUT OUTPUT_DIR --crop x,y,w,h --models m1,m2
-upscale models list|add|verify
-upscale serve [--host 127.0.0.1] [--port 8787]
-upscale mcp
+tileupscale INPUT OUTPUT [options]
+tileupscale batch INPUT_DIR OUTPUT_DIR [options]
+tileupscale compare INPUT OUTPUT_DIR --crop x,y,w,h --models m1,m2
+tileupscale models list|add|verify
+tileupscale serve [--host 127.0.0.1] [--port 8787]
+tileupscale mcp
 ```
 
 ## Common options

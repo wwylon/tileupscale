@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import numpy as np
 
-from upscale.filters import (
+from tileupscale.filters import (
     any_post_filters,
     any_pre_filters,
     apply_post_filters,
     apply_pre_filters,
     estimate_time_factor,
 )
-from upscale.schema import FilterSettings
+from tileupscale.schema import FilterSettings
 
 
 def test_filters_change_pixels():

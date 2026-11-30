@@ -8,10 +8,10 @@ import numpy as np
 from click.testing import CliRunner
 from PIL import Image
 
-from upscale.cli import cli
-from upscale.config import UpscaleConfig
-from upscale.engine import execute
-from upscale.schema import JobSettings, NamePattern
+from tileupscale.cli import cli
+from tileupscale.config import UpscaleConfig
+from tileupscale.engine import execute
+from tileupscale.schema import JobSettings, NamePattern
 
 
 def _tiny_png(path: Path) -> Path:

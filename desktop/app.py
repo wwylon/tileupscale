@@ -80,7 +80,7 @@ def _prepare_env() -> None:
 
 
 def _start_server() -> None:
-    from upscale.server import run_server
+    from tileupscale.server import run_server
 
     run_server(host=HOST, port=PORT)
 

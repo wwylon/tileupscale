@@ -10,7 +10,7 @@ from typing import Any
 
 
 def __getattr__(name: str) -> Any:
-    import upscale.server as server
+    import tileupscale.server as server
 
     try:
         return getattr(server, name)

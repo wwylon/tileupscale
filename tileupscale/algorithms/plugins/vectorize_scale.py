@@ -17,8 +17,8 @@ import xml.etree.ElementTree as ET
 import numpy as np
 from PIL import Image, ImageDraw
 
-from upscale.algorithms import register_algorithm
-from upscale.algorithms.classical import resize_classical
+from tileupscale.algorithms import register_algorithm
+from tileupscale.algorithms.classical import resize_classical
 
 logger = logging.getLogger(__name__)
 

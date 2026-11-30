@@ -19,7 +19,7 @@ IMAGE_GLOBS = ("*.png", "*.jpg", "*.jpeg", "*.tif", "*.tiff", "*.webp", "*.bmp")
 
 def settings_to_cli(cfg: UpscaleConfig) -> str:
     """Build an equivalent CLI command string for the UI."""
-    parts = ["upscale", "upscale", str(cfg.input or "INPUT"), str(cfg.output or "OUTPUT")]
+    parts = ["tileupscale", str(cfg.input or "INPUT"), str(cfg.output or "OUTPUT")]
     if cfg.scale is not None:
         parts += ["--scale", str(cfg.scale)]
     if cfg.target_size is not None:
@@ -336,7 +336,26 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
     )
 
 
-@click.group(context_settings={"help_option_names": ["-h", "--help"]})
+class DefaultUpscaleGroup(click.Group):
+    """Group that treats ``tileupscale IN OUT [opts]`` as ``tileupscale upscale IN OUT [opts]``.
+
+    If the first argument is not a known subcommand (and not an option such as
+    ``--help``), the ``upscale`` subcommand is inserted in front of it.
+    """
+
+    default_command = "upscale"
+
+    def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
+        if args and not args[0].startswith("-") and args[0] not in self.commands:
+            args = [self.default_command, *args]
+        return super().parse_args(ctx, args)
+
+
+@click.group(
+    cls=DefaultUpscaleGroup,
+    context_settings={"help_option_names": ["-h", "--help"]},
+    epilog="Shortcut: `tileupscale IN OUT --scale 8` runs the `upscale` command.",
+)
 def cli() -> None:
     """AI image upscaler — Real-ESRGAN with feather-blended tiles."""
 
@@ -483,7 +502,7 @@ def models_verify(name: str, weights_dir: Path | None) -> None:
     click.echo(f"{name}: {model_status(name, wdir)}")
 
 
-# Keep bare `upscale models` listing for backward compat
+# Keep bare `tileupscale models` listing for backward compat
 @cli.command("models-legacy", hidden=True)
 def list_models_legacy() -> None:
     for name, meta in MODELS.items():
@@ -576,23 +595,23 @@ def mcp_cmd() -> None:
     "--gradio",
     is_flag=True,
     default=False,
-    help="Launch legacy Gradio UI instead of redirecting to `upscale serve`.",
+    help="Launch legacy Gradio UI instead of redirecting to `tileupscale serve`.",
 )
 def ui_cmd(host: str, port: int, share: bool, gradio: bool) -> None:
-    """Open the design UI via `upscale serve` (Gradio kept behind --gradio)."""
+    """Open the design UI via `tileupscale serve` (Gradio kept behind --gradio)."""
     import ipaddress
     import os
 
     if not gradio:
         if share:
             raise click.ClickException(
-                "`upscale ui` no longer uses Gradio share; run `upscale serve` "
+                "`tileupscale ui` no longer uses Gradio share; run `tileupscale serve` "
                 "or pass --gradio for the legacy UI."
             )
         # Default port for serve is 8787; keep 7860 only for --gradio compat.
         serve_port = 8787 if port == 7860 else port
         click.echo(
-            f"Redirecting to `upscale serve --host {host} --port {serve_port}` "
+            f"Redirecting to `tileupscale serve --host {host} --port {serve_port}` "
             "(pass --gradio for the legacy Gradio UI).",
             err=True,
         )
@@ -601,7 +620,7 @@ def ui_cmd(host: str, port: int, share: bool, gradio: bool) -> None:
         run_server(host=host, port=serve_port)
         return
 
-    click.echo("Note: Gradio UI is deprecated; prefer `upscale serve`.", err=True)
+    click.echo("Note: Gradio UI is deprecated; prefer `tileupscale serve`.", err=True)
     allow_remote = os.environ.get("UPSCALE_ALLOW_REMOTE", "").strip() in (
         "1",
         "true",

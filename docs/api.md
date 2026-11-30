@@ -2,7 +2,7 @@
 
 ## FastAPI server
 
-Start with `upscale serve` (default `http://127.0.0.1:8787`). Prefer this over legacy `upscale ui` (Gradio).
+Start with `tileupscale serve` (default `http://127.0.0.1:8787`). Prefer this over legacy `tileupscale ui` (Gradio).
 
 Bind is loopback by default. Non-loopback `--host` requires `UPSCALE_ALLOW_REMOTE=1` (API is unauthenticated). Prefer a reverse proxy with auth if you ever bind beyond localhost.
 
@@ -73,7 +73,7 @@ Limits (env override): `UPSCALE_MAX_UPLOAD_BYTES`, `UPSCALE_MAX_QUEUE`, `UPSCALE
 
 ```bash
 pip install 'tileupscale[mcp]'
-upscale mcp
+tileupscale mcp
 ```
 
 Tools: `upscale_image`, `batch_upscale`, `compare_models`, `list_models`, `add_model`, `system_info`, `get_help`, `cancel_job`.

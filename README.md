@@ -25,13 +25,13 @@ pip install "tileupscale[mcp]"      # MCP tools for agents
 ```
 
 ```bash
-upscale upscale input.png output.png --scale 4 --cpu
-upscale serve                    # http://127.0.0.1:8787/en/
+tileupscale input.png output.png --scale 4 --cpu
+tileupscale serve                    # http://127.0.0.1:8787/en/
 ```
 
 The pip install pulls PyTorch (large, slow first install). A PyTorch-free build exists only as the Windows desktop app (ONNX Runtime); see [docs/develop.md](docs/develop.md).
 
-> PyPI distribution **tileupscale**. Import and command stay `upscale`.
+> Package, import and command are all `tileupscale`. The old `upscale` command and `import upscale` still work but are deprecated.
 
 ## Proof — detail crops
 
@@ -47,16 +47,16 @@ Each panel is three columns: **source crop** → **bicubic** → **tileupscale**
 
 ![Simple web UI](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/ui-simple.png)
 
-`upscale serve` opens Simple view at `http://127.0.0.1:8787/en/` (Advanced + Models one click away).
+`tileupscale serve` opens Simple view at `http://127.0.0.1:8787/en/` (Advanced + Models one click away).
 
 ## First win
 
 ```bash
-upscale upscale input.png output.png --scale 4 --cpu
-upscale models list
-upscale suggest input.png
-upscale compare input.png --scale 4
-upscale mcp
+tileupscale input.png output.png --scale 4 --cpu
+tileupscale models list
+tileupscale suggest input.png
+tileupscale compare input.png --scale 4
+tileupscale mcp
 ```
 
 Use `--target-size 8000` for a target long edge, drop `--cpu` for GPU, `--fast` for SPAN. Models download on first use and are hash-verified.
@@ -69,12 +69,12 @@ From a clone: `pip install -e ".[server,mcp]"` or `pip install "git+https://gith
 - Seam-free feather-blended tiles; VRAM-aware tile size; memmap / between-pass spill; strip resume
 - Output budget ~200 megapixels; BigTIFF when long edge needs it
 - Formats: PNG, JPEG, WebP, TIFF/BigTIFF, BMP, TGA, PSD/PSB, JPEG 2000
-- CLI, local web UI (`upscale serve`), MCP; no telemetry
+- CLI, local web UI (`tileupscale serve`), MCP; no telemetry
 
 ## Library
 
 ```python
-from upscale import UpscaleConfig, execute
+from tileupscale import UpscaleConfig, execute
 
 execute(UpscaleConfig(input="in.png", output="out.png", scale=4, cpu=True))
 ```

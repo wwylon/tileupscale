@@ -7,11 +7,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from upscale.config import UpscaleConfig
-from upscale.engine import execute
-from upscale.filters import unwrap_seamless
-from upscale.job_prep import seamless_unwrap_scale
-from upscale.schema import FilterSettings
+from tileupscale.config import UpscaleConfig
+from tileupscale.engine import execute
+from tileupscale.filters import unwrap_seamless
+from tileupscale.job_prep import seamless_unwrap_scale
+from tileupscale.schema import FilterSettings
 
 
 def test_seamless_unwrap_scale_uses_padded_geometry():
@@ -26,7 +26,7 @@ def test_seamless_unwrap_scale_uses_padded_geometry():
 
 
 def test_seamless_unwrap_non_integer_scale_margins():
-    from upscale.job_prep import seamless_unwrap_margins
+    from tileupscale.job_prep import seamless_unwrap_margins
 
     content_w, content_h, pad = 100, 100, 16
     scale = 2.5
@@ -112,7 +112,7 @@ def test_width_height_exact_output(tmp_path: Path):
 
 
 def test_estimates_match_engine_wh():
-    from upscale.estimates import output_dimensions
+    from tileupscale.estimates import output_dimensions
 
     w, h, eff = output_dimensions(100, 100, width=150, height=200)
     assert (w, h) == (150, 200)

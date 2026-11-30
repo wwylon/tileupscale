@@ -5,7 +5,7 @@ import threading
 import numpy as np
 import pytest
 
-from upscale.tiling import JobCancelled, tiled_upscale
+from tileupscale.tiling import JobCancelled, tiled_upscale
 
 
 def test_cancel_between_tiles():

@@ -1,6 +1,6 @@
 # Presets
 
-List presets with `upscale presets list` or `GET /api/presets`.
+List presets with `tileupscale presets list` or `GET /api/presets`.
 
 Apply via `POST /api/presets/apply` with `{ "id": "photo_4x", "kind": "option" }` or `{ "id": "4k", "kind": "target" }`. The response includes a `settings` fragment to merge into `JobSettings`.
 

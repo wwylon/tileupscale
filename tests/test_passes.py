@@ -1,6 +1,6 @@
 import pytest
 
-from upscale.pipeline import compute_passes
+from tileupscale.pipeline import compute_passes
 
 
 @pytest.mark.parametrize(

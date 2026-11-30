@@ -14,8 +14,8 @@ from typing import Any
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 
-from upscale.api import deps as D
-from upscale.schema import JobSettings
+from tileupscale.api import deps as D
+from tileupscale.schema import JobSettings
 
 router = APIRouter()
 
@@ -51,9 +51,9 @@ async def create_job(
     job_dir = D.JOBS_ROOT / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
 
-    from upscale.config import UpscaleConfig
-    from upscale.io_utils import is_vector_input, probe_image_size, require_raster_suffix
-    from upscale.job_prep import resolve_scale_and_targets
+    from tileupscale.config import UpscaleConfig
+    from tileupscale.io_utils import is_vector_input, probe_image_size, require_raster_suffix
+    from tileupscale.job_prep import resolve_scale_and_targets
 
     try:
         suffix = require_raster_suffix(file.filename)
@@ -412,8 +412,8 @@ def job_quality(job_id: str, mode: str = "seam") -> dict[str, Any]:
     import numpy as np
     from PIL import Image
 
-    from upscale.io_utils import lanczos_resize, load_rgba
-    from upscale.quality import diff_metrics, strip_seam_score
+    from tileupscale.io_utils import lanczos_resize, load_rgba
+    from tileupscale.quality import diff_metrics, strip_seam_score
 
     out_rgb, _, _ = load_rgba(result)
     if mode_key == "seam":

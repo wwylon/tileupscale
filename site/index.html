@@ -14,387 +14,509 @@
   <meta name="twitter:title" content="tileupscale">
   <meta name="twitter:description" content="Local AI upscale—seam-free tiles, low VRAM, CLI + Web UI + MCP.">
   <meta name="twitter:image" content="https://tileupscale.dev/social.jpg">
+  <meta name="theme-color" content="#0a0d10">
   <link rel="canonical" href="https://tileupscale.dev/">
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;550;650;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="img/x16-a-src.webp">
+  <link rel="preload" as="image" href="img/x16-a-out.webp">
   <style>
     :root {
-      --bg: #0b1016;
-      --bg-elev: #121a22;
-      --fg: #eef3f7;
-      --muted: #8fa0b0;
+      color-scheme: dark;
+      --bg: #0a0d10;
+      --surface: #11161b;
+      --line: #1c232a;
+      --line-2: #26303a;
+      --fg: #eceff1;
+      --muted: #a9b5bf;
+      --dim: #7d8c99;
       --teal: #2ec4b6;
-      --teal-dim: #1a8f85;
+      --teal-hi: #5fe0d3;
+      --teal-ink: #04110f;
       --amber: #e9a821;
-      --line: #243040;
-      --hero-fade: linear-gradient(180deg, rgba(11, 16, 22, 0.28) 0%, rgba(11, 16, 22, 0.78) 52%, var(--bg) 100%);
+      --mono: "Geist Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
     }
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body {
-      margin: 0;
-      font-family: Figtree, "Segoe UI", sans-serif;
-      font-weight: 400;
-      background: var(--bg);
-      color: var(--fg);
-      line-height: 1.55;
-    }
+    html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+    body { margin: 0; font-family: Geist, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased; }
     a { color: var(--teal); }
-    code {
-      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-      font-size: 0.92em;
-      background: var(--bg-elev);
-      padding: 0.12em 0.35em;
-      border-radius: 4px;
-    }
+    a:hover { color: var(--teal-hi); }
+    img { display: block; max-width: 100%; height: auto; }
+    code, pre, .mono { font-family: var(--mono); }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+    .eyebrow { margin: 0 0 12px; font: 500 13px var(--mono); color: var(--teal); letter-spacing: .04em; text-transform: uppercase; }
+    h2.title { margin: 0 0 16px; font-size: clamp(30px, 3.6vw, 44px); letter-spacing: -.035em; line-height: 1.1; font-weight: 600; }
+    .lead { margin: 0 0 40px; font-size: 18px; color: var(--muted); max-width: 40rem; }
+    section.block { padding: 96px 0 24px; }
+    .card { background: var(--surface); border: 1px solid #1f272f; border-radius: 18px; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: 15px; transition: background .15s, border-color .15s, transform .15s; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-light { background: var(--fg); color: var(--bg); }
+    .btn-light:hover { color: var(--bg); background: #fff; }
+    .btn-teal { background: var(--teal); color: var(--teal-ink); }
+    .btn-teal:hover { background: #3ad4c5; color: var(--teal-ink); }
+    .btn-line { border: 1px solid var(--line-2); color: var(--fg); font-weight: 500; }
+    .btn-line:hover { border-color: #3b4855; color: var(--fg); }
+    :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 
-    .hero-plane {
-      position: relative;
-      min-height: 100vh;
-      min-height: 100dvh;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      overflow: hidden;
-      isolation: isolate;
-    }
-    .hero-plane::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -2;
-      background: url("hero.jpg") center / cover no-repeat;
-      transform: scale(1.04);
-      animation: hero-drift 28s ease-in-out infinite alternate;
-    }
-    .hero-plane::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      background: var(--hero-fade);
-    }
-    @keyframes hero-drift {
-      from { transform: scale(1.04) translate3d(0, 0, 0); }
-      to { transform: scale(1.1) translate3d(-1.2%, -0.8%, 0); }
-    }
+    /* nav */
+    .nav { position: sticky; top: 0; z-index: 10; background: rgba(10,13,16,.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+    .nav .wrap { height: 64px; display: flex; align-items: center; gap: 24px; }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--fg); font-weight: 700; font-size: 18px; letter-spacing: -.02em; }
+    .brand:hover { color: var(--fg); }
+    .brand img { width: 26px; height: 26px; border-radius: 6px; }
+    .wm span { color: var(--teal); }
+    .pill { font: 12px var(--mono); color: #9aa8b4; border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 9px; text-decoration: none; }
+    .nav-links { margin-left: auto; display: flex; gap: 24px; font-size: 14px; }
+    .nav-links a { color: #b7c2cb; text-decoration: none; }
+    .nav-links a:hover { color: var(--fg); }
+    .nav .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+    @media (max-width: 760px) { .nav-links { display: none; } .nav .btn { margin-left: auto; } }
 
-    .hero-inner {
-      width: min(960px, 100%);
-      margin: 0 auto;
-      padding: 2rem 1.25rem 3.5rem;
-    }
-    .brand-name {
-      margin: 0 0 1.1rem;
-      font-family: Syne, Figtree, sans-serif;
-      font-weight: 800;
-      font-size: clamp(2rem, 5vw, 2.75rem);
-      letter-spacing: -0.04em;
-      line-height: 1.05;
-      opacity: 0;
-      animation: rise 0.7s ease 0.1s forwards;
-    }
-    .brand-name span { color: var(--teal); }
+    /* hero */
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
+    .hero::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(#141a20 1px, transparent 1px), linear-gradient(90deg, #141a20 1px, transparent 1px); background-size: 48px 48px; -webkit-mask-image: radial-gradient(ellipse at 70% 40%, #000 30%, transparent 80%); mask-image: radial-gradient(ellipse at 70% 40%, #000 30%, transparent 80%); }
+    .hero .wrap { position: relative; padding-top: 80px; padding-bottom: 88px; display: flex; flex-wrap: wrap; gap: 56px; align-items: center; }
+    .hero-copy { flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+    .hero h1 { margin: 0; font-size: clamp(42px, 5.4vw, 70px); line-height: 1.02; letter-spacing: -.045em; font-weight: 700; }
+    .hero h1 em { font-style: normal; color: var(--teal); }
+    .hero-sub { margin: 0; font-size: 19px; color: var(--muted); max-width: 34rem; }
+    .copybox { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 6px 6px 6px 18px; max-width: 30rem; }
+    .copybox code { flex: 1; font-size: 15px; color: var(--fg); overflow-x: auto; white-space: nowrap; }
+    .copybox .prompt { color: #6f8091; }
+    .copybox button { min-height: 44px; min-width: 92px; border: 0; border-radius: 8px; background: var(--teal); color: var(--teal-ink); font: 600 14px Geist, sans-serif; cursor: pointer; }
+    .copybox button:hover { background: #3ad4c5; }
+    @media (max-width: 420px) { .copybox code { font-size: 13px; } .copybox button { min-width: 72px; } }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .hero-foot { margin: 0; font: 12px var(--mono); color: var(--dim); }
 
-    .headline {
-      margin: 0 0 0.85rem;
-      font-family: Syne, Figtree, sans-serif;
-      font-weight: 700;
-      font-size: clamp(1.35rem, 3.2vw, 1.85rem);
-      letter-spacing: -0.02em;
-      max-width: 22ch;
-      opacity: 0;
-      animation: rise 0.7s ease 0.22s forwards;
-    }
-    .support {
-      margin: 0 0 1.6rem;
-      color: var(--muted);
-      font-size: 1.08rem;
-      max-width: 38rem;
-      opacity: 0;
-      animation: rise 0.7s ease 0.34s forwards;
-    }
-    .cta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-      opacity: 0;
-      animation: rise 0.7s ease 0.46s forwards;
-    }
-    .cta a {
-      display: inline-flex;
-      align-items: center;
-      padding: 0.7rem 1.15rem;
-      border-radius: 10px;
-      text-decoration: none;
-      font-weight: 650;
-      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
-      min-height: 44px;
-    }
-    .cta a:hover { transform: translateY(-2px); }
-    .cta .primary {
-      background: var(--teal);
-      color: #061214;
-    }
-    .cta .primary:hover { background: #3ad4c5; }
-    .cta .secondary {
-      background: rgba(18, 26, 34, 0.72);
-      color: var(--fg);
-      border: 1px solid var(--line);
-      backdrop-filter: blur(6px);
-    }
-    .cta .secondary:hover { border-color: var(--teal-dim); }
+    /* compare */
+    .cmp { flex: 1 1 460px; max-width: 580px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+    .cmp-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .seg { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; padding: 4px; }
+    .seg button { min-height: 36px; min-width: 52px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 500 13px Geist, sans-serif; cursor: pointer; }
+    .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+    .seg button:not([aria-pressed="true"]):hover { color: var(--fg); }
+    .stage { position: relative; aspect-ratio: 1 / 1; border-radius: 18px; overflow: hidden; border: 1px solid var(--line-2); background: var(--surface); box-shadow: 0 30px 80px rgba(0,0,0,.55); touch-action: pan-y; user-select: none; }
+    .layer { position: absolute; inset: 0; overflow: hidden; }
+    .layer img { width: 100%; height: 100%; object-fit: cover; }
+    .after { clip-path: inset(0 0 0 var(--pos, 50%)); }
+    .handle { position: absolute; top: 0; bottom: 0; width: 2px; left: calc(var(--pos, 50%) - 1px); background: var(--fg); pointer-events: none; }
+    .handle::after { content: ""; position: absolute; top: 50%; left: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); border-radius: 999px; background: var(--fg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%230a0d10' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l-6 6 6 6M15 6l6 6-6 6'/%3E%3C/svg%3E") center no-repeat; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+    .tag { position: absolute; bottom: 14px; font: 12px var(--mono); padding: 5px 10px; border-radius: 6px; pointer-events: none; }
+    .tag-l { left: 14px; background: rgba(10,13,16,.85); color: var(--fg); }
+    .tag-r { right: 14px; background: var(--teal); color: var(--teal-ink); font-weight: 500; }
+    .stage input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+    .stage:has(input:focus-visible) { outline: 2px solid var(--teal); outline-offset: 3px; }
+    .cmp-meta { margin: 0; font: 12px var(--mono); color: var(--dim); }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-    @keyframes rise {
-      from { opacity: 0; transform: translateY(14px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .hero-plane::before { animation: none; }
-      .brand-name, .headline, .support, .cta {
-        opacity: 1;
-        animation: none;
-      }
-    }
+    /* facts */
+    .facts { border-bottom: 1px solid var(--line); }
+    .facts .wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding: 0; }
+    .fact { padding: 36px 24px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+    .fact:last-child { border-right: 0; }
+    .fact b { font-size: 40px; font-weight: 600; letter-spacing: -.04em; line-height: 1.2; }
+    .fact b i { font-style: normal; color: var(--teal); }
+    .fact span { color: var(--muted); font-size: 15px; }
+    .fact code { color: var(--fg); font-size: .92em; }
 
-    .band {
-      width: min(960px, 100%);
-      margin: 0 auto;
-      padding: 0 1.25rem 3.25rem;
-    }
-    .band h2 {
-      margin: 0 0 0.65rem;
-      font-family: Syne, Figtree, sans-serif;
-      font-weight: 700;
-      font-size: clamp(1.2rem, 2.5vw, 1.4rem);
-      letter-spacing: -0.02em;
-    }
-    .band > section { margin-top: 2.75rem; }
-    .band > section:first-child { margin-top: 0.5rem; }
-    .lead {
-      margin: 0 0 1rem;
-      color: var(--muted);
-      max-width: 40rem;
-    }
-    .points {
-      list-style: none;
-      margin: 1rem 0 0;
-      padding: 0;
-      display: grid;
-      gap: 0.75rem;
-    }
-    .points li {
-      padding-left: 1.1rem;
-      border-left: 3px solid var(--teal-dim);
-      color: var(--fg);
-      max-width: 42rem;
-    }
-    .points li strong { font-weight: 650; }
+    /* how */
+    .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+    .how { padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+    .how h3 { margin: 0; font-size: 22px; letter-spacing: -.02em; font-weight: 600; }
+    .how p { margin: 0; color: var(--muted); }
+    .how .n { font: 12px var(--mono); color: var(--dim); }
+    .viz { height: 160px; position: relative; }
+    .viz-chain { display: flex; align-items: flex-end; gap: 18px; }
+    .viz-chain .arrow { margin-bottom: 20px; color: #4a5866; }
+    .sq { border: 1.5px solid var(--teal); border-radius: 5px; background: rgba(46,196,182,.10); }
+    .tile { position: absolute; width: 90px; height: 76px; border: 1.5px solid var(--teal); background: rgba(46,196,182,.12); border-radius: 4px; }
+    .tile.hot { border-color: var(--amber); background: rgba(233,168,33,.16); }
+    .viz-log { display: flex; flex-direction: column; justify-content: center; gap: 10px; font: 13px var(--mono); }
+    .viz-log div { display: flex; justify-content: space-between; color: var(--muted); border-bottom: 1px solid #1f272f; padding-bottom: 8px; }
+    .viz-log div:last-child { border: 0; }
+    .viz-log b { font-weight: 400; color: var(--fg); }
 
-    .formats {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem 0.55rem;
-      margin: 1rem 0 0;
-      padding: 0;
-      list-style: none;
-    }
-    .formats li {
-      font-size: 0.92rem;
-      color: var(--muted);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      padding: 0.28rem 0.55rem;
-      background: var(--bg-elev);
-    }
-    .formats li em {
-      font-style: normal;
-      color: var(--teal);
-      font-weight: 650;
-    }
+    /* gallery */
+    .head-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-bottom: 32px; }
+    .head-row p { margin: 0; color: var(--muted); max-width: 26rem; }
+    .shot { text-decoration: none; color: var(--fg); overflow: hidden; display: flex; flex-direction: column; transition: border-color .15s; }
+    .shot:hover { color: var(--fg); border-color: #2b4a4a; }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; background: var(--bg); }
+    .pair div { position: relative; aspect-ratio: 1 / 1; overflow: hidden; }
+    .pair img { width: 100%; height: 100%; object-fit: cover; }
+    .shot footer { padding: 18px 20px; display: flex; justify-content: space-between; align-items: center; }
+    .shot footer b { font-size: 26px; font-weight: 600; letter-spacing: -.03em; }
+    .shot footer span { font: 12px var(--mono); color: #9aa8b4; }
 
-    .proof-wrap {
-      margin: 1.25rem 0 0;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      overflow: hidden;
-      background: var(--bg-elev);
-    }
-    .proof-wrap img {
-      display: block;
-      width: 100%;
-      height: auto;
-    }
-    .proof-cap {
-      margin: 0;
-      padding: 0.75rem 0.95rem;
-      font-size: 0.92rem;
-      color: var(--muted);
-      border-top: 1px solid var(--line);
-    }
+    /* interfaces */
+    .ifc { display: flex; flex-wrap: wrap; gap: 24px; align-items: stretch; }
+    .tabs { flex: 1 1 260px; max-width: 340px; display: flex; flex-direction: column; gap: 8px; }
+    .tabs button { text-align: left; padding: 16px 18px; border-radius: 14px; cursor: pointer; font-family: inherit; background: transparent; border: 1px solid #1f272f; color: var(--fg); }
+    .tabs button[aria-selected="true"] { background: var(--surface); border-color: var(--teal); }
+    .tabs button:hover { border-color: #3b4855; }
+    .tabs button[aria-selected="true"]:hover { border-color: var(--teal); }
+    .tabs b { display: block; font-weight: 600; font-size: 17px; }
+    .tabs span { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; }
+    @media (max-width: 640px) { .tabs { max-width: none; flex-direction: row; overflow-x: auto; } .tabs button { flex: none; } .tabs span { display: none; } }
+    .panel { flex: 999 1 520px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .chrome { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid #1f272f; }
+    .chrome i { width: 10px; height: 10px; border-radius: 999px; background: #2a333c; }
+    .chrome span { margin-left: 10px; font: 12px var(--mono); color: var(--dim); }
+    .panel pre { margin: 0; padding: 22px 24px; font-size: 14px; line-height: 1.8; color: #d5dde3; overflow-x: auto; }
+    .panel img { width: 100%; height: auto; border-bottom: 1px solid #1f272f; }
+    .c { color: #6f8091; }
 
-    pre.install {
-      margin: 1.25rem 0 0;
-      background: var(--bg-elev);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 0.95rem 1.1rem;
-      overflow-x: auto;
-      color: var(--fg);
-      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-      font-size: 0.9rem;
-      line-height: 1.55;
-      -webkit-overflow-scrolling: touch;
-    }
+    /* compare table */
+    .tbl { overflow-x: auto; border: 1px solid #1f272f; border-radius: 18px; }
+    table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 15px; }
+    thead tr { background: var(--surface); text-align: left; }
+    th, td { padding: 16px 22px; text-align: left; }
+    thead th { font-weight: 500; color: #9aa8b4; }
+    thead th.us { color: var(--teal); font-weight: 600; }
+    tbody tr { border-top: 1px solid #1f272f; }
+    tbody th { font-weight: 500; }
+    td { color: #9aa8b4; }
+    td.us { color: var(--fg); }
+    .chips { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .chips > span:first-child { color: var(--muted); margin-right: 8px; }
+    .chip { font: 13px var(--mono); padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line-2); color: #b7c2cb; background: var(--surface); }
+    .chip.hi { border-color: #1f6e68; color: var(--teal-hi); background: #0e1a1b; }
 
-    .note {
-      margin-top: 2.25rem;
-      color: var(--muted);
-      font-size: 0.95rem;
-      max-width: 42rem;
-    }
-    .note a { color: var(--amber); }
+    /* install */
+    .cta { position: relative; overflow: hidden; border-radius: 24px; border: 1px solid #1f6e68; background: #0e1a1b; padding: clamp(28px, 5vw, 64px); display: flex; flex-wrap: wrap; gap: 40px; align-items: center; }
+    .cta::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(46,196,182,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(46,196,182,.07) 1px, transparent 1px); background-size: 32px 32px; }
+    .cta > * { position: relative; }
+    .cta-copy { flex: 1 1 360px; display: flex; flex-direction: column; gap: 16px; }
+    .cta h2 { margin: 0; font-size: clamp(32px, 4vw, 52px); letter-spacing: -.04em; line-height: 1.05; font-weight: 700; }
+    .cta p { margin: 0; color: var(--muted); font-size: 17px; max-width: 30rem; }
+    .cta pre { flex: 1 1 420px; min-width: 0; margin: 0; background: var(--bg); border: 1px solid #1f272f; border-radius: 14px; padding: 22px 24px; font-size: 14px; line-height: 1.9; color: #d5dde3; overflow-x: auto; }
+    .cta .btn-line { border-color: #2b4a4a; }
 
-    footer {
-      width: min(960px, 100%);
-      margin: 0 auto;
-      padding: 1.25rem 1.25rem 3rem;
-      border-top: 1px solid var(--line);
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-    footer a { color: var(--teal); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
+    /* footer */
+    .foot { border-top: 1px solid var(--line); margin-top: 96px; }
+    .foot .wrap { padding-top: 32px; padding-bottom: 48px; display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; color: #9aa8b4; font-size: 14px; }
+    .wm { font-weight: 700; color: var(--fg); }
+    .foot .links { margin-left: auto; display: flex; flex-wrap: wrap; gap: 16px 28px; }
+    .foot .links a { color: #b7c2cb; text-decoration: none; }
+    .foot .links a:hover { color: var(--fg); }
 
-    @media (max-width: 560px) {
-      .hero-inner { padding-bottom: 2.5rem; }
-      .headline { max-width: none; }
-    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } .btn:hover { transform: none; } }
   </style>
 </head>
 <body>
-  <header class="hero-plane">
-    <div class="hero-inner">
-      <p class="brand-name">tile<span>upscale</span></p>
-      <h1 class="headline">Upscale images to any resolution. Locally, seam-free, without running out of VRAM.</h1>
-      <p class="support">
-        Chains Real-ESRGAN, HAT, and SPAN with feather-blended overlapping tiles and automatic
-        VRAM sizing. Run it from the <strong>CLI</strong>, Python, a local <strong>Web UI</strong>,
-        or an <strong>MCP</strong> server—100% on your hardware.
-      </p>
-      <div class="cta">
-        <a class="primary" href="#install">Install</a>
-        <a class="secondary" href="#ui">Web UI</a>
-        <a class="secondary" href="https://github.com/wwylon/tileupscale">GitHub</a>
-        <a class="secondary" href="https://pypi.org/project/tileupscale/">PyPI</a>
+  <header class="nav">
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="#top"><img src="icon.png" alt="" width="26" height="26"><span class="wm">tile<span>upscale</span></span></a>
+      <a class="pill" href="https://github.com/wwylon/tileupscale/releases">v0.7.0</a>
+      <div class="nav-links">
+        <a href="#proof">Proof</a>
+        <a href="#how">How it works</a>
+        <a href="#interfaces">Interfaces</a>
+        <a href="#install">Install</a>
       </div>
-    </div>
+      <a class="btn btn-line" href="https://github.com/wwylon/tileupscale">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        GitHub
+      </a>
+    </nav>
   </header>
 
-  <main class="band">
-    <section aria-labelledby="why-heading">
-      <h2 id="why-heading">Built for real hardware</h2>
-      <p class="lead">Local-first upscaling that survives big outs on a 6&nbsp;GB laptop GPU—or CPU.</p>
-      <ul class="points">
-        <li><strong>Zero tile seams, any target scale</strong> — chained passes with feather-blended overlap to exact <code>--scale</code> or <code>--target-size</code>.</li>
-        <li><strong>Low-VRAM + disk spill</strong> — tile size follows free VRAM; giant intermediates spill to disk so you avoid CUDA OOM.</li>
-        <li><strong>Production formats</strong> — PNG/JPEG/WebP/TIFF/BigTIFF, BMP, TGA, PSD/PSB, JPEG&nbsp;2000; alpha preserved; ~200&nbsp;MP output budget.</li>
-        <li><strong>Every interface</strong> — CLI, Python library, multi-language Web UI + job API, and stdio MCP for agents.</li>
-      </ul>
-    </section>
+  <main>
+    <section id="top" class="hero">
+      <div class="wrap">
+        <div class="hero-copy">
+          <p class="eyebrow">Open source · MIT · Runs offline</p>
+          <h1>Any resolution.<br>Your GPU.<br><em>No seams.</em></h1>
+          <p class="hero-sub">Chain Real-ESRGAN, HAT and SPAN passes to the exact size you need. Feather-blended tiles keep a 6&nbsp;GB laptop GPU out of memory trouble — and nothing leaves your machine.</p>
+          <div class="copybox">
+            <span class="mono prompt" aria-hidden="true">$</span>
+            <code id="pip">pip install tileupscale</code>
+            <button type="button" id="copy" data-copy="pip install tileupscale">Copy</button>
+          </div>
+          <div class="row">
+            <a class="btn btn-light" href="#interfaces">Open the Web UI tour</a>
+            <a class="btn btn-line" href="#gallery">See the ×32 proof
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+          </div>
+          <p class="hero-foot">CLI · Python · Web UI · MCP — Windows, macOS, Linux, CPU or CUDA</p>
+        </div>
 
-    <section aria-labelledby="proof-heading">
-      <h2 id="proof-heading">Proof — detail crops ×8 / ×16 / ×32</h2>
-      <p class="lead">
-        How to read each panel: three columns left→right are the <strong>source crop</strong> (blocky),
-        <strong>bicubic</strong> (smooth/blurry), and <strong>tileupscale</strong> (sharp recovery).
-        Two rows are two patches from the same image. The teal <strong>display ×2</strong> badge is
-        nearest-neighbor zoom for reading on screen—not another upscale pass. Higher scales use a
-        smaller source crop (96 → 48 → 24&nbsp;px) so the panel stays the same size while the model does more work.
-        Model: <code>4x-spanx4-ch48</code> (SPAN); tiled inference fits a <strong>6&nbsp;GB</strong> GPU.
-      </p>
-      <div class="proof-wrap">
-        <img
-          src="compare-x8.png"
-          width="4664"
-          height="3172"
-          alt="×8 panel: left source 96px crop, middle bicubic, right tileupscale; two detail rows; display ×2">
-        <p class="proof-cap"><strong>×8</strong> — 96&nbsp;px patches upscaled 8×. Compare soft bicubic mush to tileupscale edges and lettering. Display ×2 is view zoom only.</p>
+        <div id="proof" class="cmp">
+          <div class="cmp-bar">
+            <div class="seg" role="group" aria-label="Scale">
+              <button type="button" data-scale="x8" aria-pressed="false">×8</button>
+              <button type="button" data-scale="x16" aria-pressed="true">×16</button>
+              <button type="button" data-scale="x32" aria-pressed="false">×32</button>
+            </div>
+            <div class="seg" role="group" aria-label="Compare against">
+              <button type="button" data-mode="source" aria-pressed="true">vs source</button>
+              <button type="button" data-mode="bicubic" aria-pressed="false">vs bicubic</button>
+            </div>
+          </div>
+          <div class="stage" id="stage">
+            <div class="layer before"><img id="img-before" src="img/x16-a-src.webp" width="1024" height="1024" alt="Source crop, 48 px"></div>
+            <div class="layer after"><img id="img-after" src="img/x16-a-out.webp" width="1024" height="1024" alt="tileupscale ×16 result"></div>
+            <div class="handle" aria-hidden="true"></div>
+            <span class="tag tag-l" id="tag-l">source 48 px</span>
+            <span class="tag tag-r" id="tag-r">tileupscale ×16</span>
+            <label class="sr" for="pos">Comparison position</label>
+            <input id="pos" type="range" min="0" max="100" value="50">
+          </div>
+          <div class="cmp-bar">
+            <p class="cmp-meta" id="meta">48 px → 768 px · 4x-spanx4-ch48 · 6 GB VRAM</p>
+            <div class="seg" role="group" aria-label="Patch">
+              <button type="button" data-row="a" aria-pressed="true">Patch A</button>
+              <button type="button" data-row="b" aria-pressed="false">Patch B</button>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="proof-wrap" style="margin-top:1rem">
-        <img
-          src="compare-x16.png"
-          width="4664"
-          height="3172"
-          alt="×16 panel: left source 48px crop, middle bicubic, right tileupscale; two detail rows; display ×2">
-        <p class="proof-cap"><strong>×16</strong> — 48&nbsp;px crops (same regions, centered). Same SPAN model on a 6&nbsp;GB-class card; bicubic collapses while tiled passes stay sharp.</p>
-      </div>
-      <div class="proof-wrap" style="margin-top:1rem">
-        <img
-          src="compare-x32.png"
-          width="4664"
-          height="3172"
-          alt="×32 panel: left source 24px crop, middle bicubic, right tileupscale; two detail rows; display ×2">
-        <p class="proof-cap"><strong>×32</strong> — 24&nbsp;px crops. Chained 4× passes still recover structure where bicubic is a smear; VRAM stays bounded by tiling.</p>
+    </section>
+
+    <section class="facts" aria-label="Key facts">
+      <div class="wrap">
+        <div class="fact"><b>×32<i>+</i></b><span>Chained 4× passes, then an exact finish to <code>--scale</code> or <code>--target-size</code></span></div>
+        <div class="fact"><b>6 GB</b><span>is enough. Tile size follows free VRAM; giant intermediates spill to disk</span></div>
+        <div class="fact"><b>~200 MP</b><span>output budget, with BigTIFF when the long edge needs it</span></div>
+        <div class="fact"><b>0 bytes</b><span>uploaded. No account, no telemetry — only a one-time, hash-verified model download</span></div>
       </div>
     </section>
 
-    <section id="ui" aria-labelledby="ui-heading">
-      <h2 id="ui-heading">CLI for scripts — Web UI for hands-on work</h2>
-      <p class="lead">
-        Same engine either way. Scripts and agents use the CLI or MCP; drop a file in the browser when you want to explore.
-      </p>
-      <div class="proof-wrap">
-        <img
-          src="ui-simple.png"
-          width="1440"
-          height="900"
-          alt="tileupscale Simple web UI: drop zone Make a small image big, content type and scale controls">
-        <p class="proof-cap"><code>upscale serve</code> → <code>http://127.0.0.1:8787/en/</code> — Simple view (Advanced and Models one click away). No account; nothing leaves the machine except one-time model download.</p>
+    <section id="how" class="block">
+      <div class="wrap">
+        <p class="eyebrow">How it works</p>
+        <h2 class="title">Big outputs without big GPUs.</h2>
+        <p class="lead">Most upscalers stop at one 2× or 4× step and fall over on large images. tileupscale treats scale and memory as separate problems.</p>
+        <div class="grid3">
+          <article class="card how">
+            <div class="viz viz-chain" aria-hidden="true">
+              <div class="sq" style="width:14px;height:14px;background:var(--teal);border-radius:3px"></div>
+              <svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              <div class="sq" style="width:46px;height:46px"></div>
+              <svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              <div class="sq" style="width:140px;height:140px;border-style:dashed;border-radius:8px;background:rgba(46,196,182,.05)"></div>
+            </div>
+            <span class="n">01</span>
+            <h3>Chain passes to any scale</h3>
+            <p>4× → 16× → 64×, then an exact resample to the size you asked for. Ask for ×6 or an 8000&nbsp;px long edge — you get exactly that.</p>
+          </article>
+          <article class="card how">
+            <div class="viz" aria-hidden="true">
+              <div class="tile" style="left:0;top:0"></div>
+              <div class="tile" style="left:70px;top:0"></div>
+              <div class="tile" style="left:140px;top:0"></div>
+              <div class="tile" style="left:0;top:60px"></div>
+              <div class="tile hot" style="left:70px;top:60px"></div>
+              <div class="tile" style="left:140px;top:60px"></div>
+              <span class="mono" style="position:absolute;left:244px;top:74px;font-size:11px;color:var(--amber)">← current tile</span>
+            </div>
+            <span class="n">02</span>
+            <h3>Feather-blend every overlap</h3>
+            <p>Tiles overlap and cross-fade, so there are no grid lines in skies or skin. Tile size is picked from free VRAM on every pass.</p>
+          </article>
+          <article class="card how">
+            <div class="viz viz-log" aria-hidden="true">
+              <div><span>pass 1 · VRAM</span><b>tile 512</b></div>
+              <div><span>pass 2 · memmap</span><b>spill → disk</b></div>
+              <div><span>finish</span><b style="color:var(--teal)">exact size ✓</b></div>
+            </div>
+            <span class="n">03</span>
+            <h3>Spill to disk, never OOM</h3>
+            <p>Intermediates too big for RAM go to a memory-mapped file between passes, with strip-level resume if a run is interrupted.</p>
+          </article>
+        </div>
       </div>
-      <ul class="points" style="margin-top:1.25rem">
-        <li><strong>CLI + library</strong> — <code>pip install tileupscale</code>; command and import stay <code>upscale</code>.</li>
-        <li><strong>Web UI + job API</strong> — <code>pip install "tileupscale[server]"</code> then <code>upscale serve</code>.</li>
-        <li><strong>MCP</strong> — <code>upscale mcp</code> for Claude Desktop / Cursor agents without blocking the chat turn.</li>
-        <li><strong>Compare / suggest / estimate</strong> — neural models and classical (bicubic, Lanczos, …) in one tool.</li>
-      </ul>
     </section>
 
-    <section aria-labelledby="formats-heading">
-      <h2 id="formats-heading">Formats that print and archive</h2>
-      <p class="lead">Raster in and out — including studio formats most CLI upscalers skip.</p>
-      <ul class="formats" aria-label="Supported formats">
-        <li>PNG</li>
-        <li>JPEG</li>
-        <li>WebP</li>
-        <li>TIFF / <em>BigTIFF</em></li>
-        <li>BMP</li>
-        <li>TGA</li>
-        <li><em>PSD / PSB</em></li>
-        <li><em>JPEG 2000</em></li>
-      </ul>
+    <section id="gallery" class="block">
+      <div class="wrap">
+        <div class="head-row">
+          <div>
+            <p class="eyebrow">The receipts</p>
+            <h2 class="title" style="margin:0">Same 768&nbsp;px panel. Less and less to start from.</h2>
+          </div>
+          <p>Source crops shrink from 96 to 24&nbsp;px while the output stays the same size. Open any panel for the full-resolution comparison with bicubic.</p>
+        </div>
+        <div class="grid3">
+          <a class="card shot" href="compare-x8.png">
+            <div class="pair"><div><img src="img/x8-a-src.webp" width="1024" height="1024" loading="lazy" decoding="async" alt="96 px source crop"></div><div><img src="img/x8-a-out.webp" width="1024" height="1024" loading="lazy" decoding="async" alt="tileupscale ×8 result"></div></div>
+            <footer><b>×8</b><span>96 px → 768 px</span></footer>
+          </a>
+          <a class="card shot" href="compare-x16.png">
+            <div class="pair"><div><img src="img/x16-a-src.webp" width="1024" height="1024" loading="lazy" decoding="async" alt="48 px source crop"></div><div><img src="img/x16-a-out.webp" width="1024" height="1024" loading="lazy" decoding="async" alt="tileupscale ×16 result"></div></div>
+            <footer><b>×16</b><span>48 px → 768 px</span></footer>
+          </a>
+          <a class="card shot" href="compare-x32.png">
+            <div class="pair"><div><img src="img/x32-a-src.webp" width="1024" height="1024" loading="lazy" decoding="async" alt="24 px source crop"></div><div><img src="img/x32-a-out.webp" width="1024" height="1024" loading="lazy" decoding="async" alt="tileupscale ×32 result"></div></div>
+            <footer><b>×32</b><span>24 px → 768 px</span></footer>
+          </a>
+        </div>
+      </div>
     </section>
 
-    <section id="install" aria-labelledby="install-heading">
-      <h2 id="install-heading">Install</h2>
-      <p class="lead">PyPI name <code>tileupscale</code>. First install pulls PyTorch (large). Windows also has an ONNX desktop build without PyTorch.</p>
-      <pre class="install">pip install tileupscale
-upscale upscale input.png output.png --scale 8
-upscale serve
-upscale mcp</pre>
+    <section id="interfaces" class="block">
+      <div class="wrap">
+        <p class="eyebrow">One engine, four ways in</p>
+        <h2 class="title" style="margin-bottom:32px">Script it, import it, click it, or hand it to an agent.</h2>
+        <div class="ifc">
+          <div class="tabs" role="tablist" aria-label="Interfaces">
+            <button type="button" role="tab" id="t-cli" aria-controls="p-cli" aria-selected="true"><b>CLI</b><span>Batch jobs and shell scripts</span></button>
+            <button type="button" role="tab" id="t-py" aria-controls="p-py" aria-selected="false" tabindex="-1"><b>Python</b><span>Import it into your pipeline</span></button>
+            <button type="button" role="tab" id="t-ui" aria-controls="p-ui" aria-selected="false" tabindex="-1"><b>Web UI</b><span>Drop a file, pick a size</span></button>
+            <button type="button" role="tab" id="t-mcp" aria-controls="p-mcp" aria-selected="false" tabindex="-1"><b>MCP</b><span>For Claude Desktop, Cursor and other agents</span></button>
+          </div>
+          <div class="card panel" role="tabpanel" id="p-cli" aria-labelledby="t-cli">
+            <div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span>terminal</span></div>
+<pre>tileupscale scan.tif scan@6x.tif --scale 6
+tileupscale photo.jpg big.png --target-size 8000
+tileupscale art.png art@4x.png --fast   <span class="c"># SPAN model</span></pre>
+          </div>
+          <div class="card panel" role="tabpanel" id="p-py" aria-labelledby="t-py" hidden>
+            <div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span>pipeline.py</span></div>
+<pre>from tileupscale import UpscaleConfig, execute
+
+execute(UpscaleConfig(
+    input="in.png",
+    output="out.png",
+    scale=4,
+))</pre>
+          </div>
+          <div class="card panel" role="tabpanel" id="p-ui" aria-labelledby="t-ui" hidden>
+            <div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span>http://127.0.0.1:8787/en/</span></div>
+            <img src="img/ui-simple.webp" width="1440" height="900" loading="lazy" decoding="async" alt="tileupscale Simple web UI: drop zone, content type and scale controls">
+<pre>pip install "tileupscale[server]"
+tileupscale serve</pre>
+          </div>
+          <div class="card panel" role="tabpanel" id="p-mcp" aria-labelledby="t-mcp" hidden>
+            <div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span>mcp.json</span></div>
+<pre>{
+  "mcpServers": {
+    "tileupscale": { "command": "tileupscale", "args": ["mcp"] }
+  }
+}</pre>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <p class="note">
-      Not a hosted SaaS upscaler. Not locked to a single 2×/4× step —
-      chained Real-ESRGAN passes (via spandrel) reach the scale you ask for, then finish exactly.
-    </p>
+    <section class="block">
+      <div class="wrap">
+        <p class="eyebrow">Where it fits</p>
+        <h2 class="title" style="margin-bottom:32px">Not a hosted upscaler. Not a one-step script.</h2>
+        <div class="tbl">
+          <table>
+            <thead>
+              <tr><th scope="col"><span class="sr">Feature</span></th><th scope="col" class="us">tileupscale</th><th scope="col">Hosted web upscaler</th><th scope="col">Single-pass ESRGAN script</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Runs on your machine</th><td class="us">Yes — offline after model download</td><td>No, uploads your file</td><td>Yes</td></tr>
+              <tr><th scope="row">Any target scale</th><td class="us">Chained passes + exact finish</td><td>Usually fixed 2× / 4×</td><td>One model step</td></tr>
+              <tr><th scope="row">Large images on 6 GB VRAM</th><td class="us">VRAM-aware tiles + disk spill</td><td>Server-side limits</td><td>Often CUDA OOM</td></tr>
+              <tr><th scope="row">Seams between tiles</th><td class="us">Feather-blended overlap</td><td>Varies</td><td>Visible when tiled</td></tr>
+              <tr><th scope="row">PSD, BigTIFF, JPEG 2000</th><td class="us">Read and write</td><td>Rarely</td><td>Rarely</td></tr>
+              <tr><th scope="row">Agent access (MCP)</th><td class="us">Built in</td><td>No</td><td>No</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="chips" aria-label="Supported formats">
+          <span>Reads and writes</span>
+          <span class="chip">PNG</span><span class="chip">JPEG</span><span class="chip">WebP</span><span class="chip">TIFF</span><span class="chip hi">BigTIFF</span><span class="chip">BMP</span><span class="chip">TGA</span><span class="chip hi">PSD / PSB</span><span class="chip hi">JPEG 2000</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="block">
+      <div class="wrap">
+        <div class="cta">
+          <div class="cta-copy">
+            <h2>Upscale your first image in a minute.</h2>
+            <p>Python 3.10+. The first install pulls PyTorch, so it is large. On Windows there is also a desktop build on ONNX Runtime with no PyTorch.</p>
+            <div class="row" style="margin-top:8px">
+              <a class="btn btn-teal" href="https://pypi.org/project/tileupscale/">View on PyPI</a>
+              <a class="btn btn-line" href="https://github.com/wwylon/tileupscale/releases">Windows desktop build</a>
+            </div>
+          </div>
+<pre><span class="c"># install</span>
+pip install tileupscale
+
+<span class="c"># 8× with exact finish</span>
+tileupscale photo.png photo@8x.png --scale 8
+
+<span class="c"># local web UI on :8787</span>
+pip install "tileupscale[server]" &amp;&amp; tileupscale serve</pre>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <footer>
-    MIT · <a href="https://github.com/wwylon/tileupscale">github.com/wwylon/tileupscale</a>
-    · <a href="https://pypi.org/project/tileupscale/">PyPI</a>
+  <footer class="foot">
+    <div class="wrap">
+      <span class="wm">tile<span>upscale</span></span>
+      <span>MIT licensed · no telemetry</span>
+      <div class="links">
+        <a href="https://github.com/wwylon/tileupscale">GitHub</a>
+        <a href="https://pypi.org/project/tileupscale/">PyPI</a>
+        <a href="https://github.com/wwylon/tileupscale/blob/master/docs/cli.md">CLI docs</a>
+        <a href="https://github.com/wwylon/tileupscale/blob/master/docs/api.md">HTTP &amp; MCP API</a>
+      </div>
+    </div>
   </footer>
+
+  <script>
+  (function () {
+    var S = { x8: { src: '96 px', label: '×8' }, x16: { src: '48 px', label: '×16' }, x32: { src: '24 px', label: '×32' } };
+    var st = { scale: 'x16', mode: 'source', row: 'a' };
+    var stage = document.getElementById('stage');
+    var $ = function (id) { return document.getElementById(id); };
+    function press(group, btn) { group.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); }); }
+    function render() {
+      var s = S[st.scale];
+      var base = 'img/' + st.scale + '-' + st.row + '-';
+      $('img-before').src = base + (st.mode === 'source' ? 'src' : 'bic') + '.webp';
+      $('img-after').src = base + 'out.webp';
+      $('tag-l').textContent = st.mode === 'source' ? 'source ' + s.src : 'bicubic ' + s.label;
+      $('tag-r').textContent = 'tileupscale ' + s.label;
+      $('img-before').alt = st.mode === 'source' ? 'Source crop, ' + s.src : 'Bicubic ' + s.label;
+      $('img-after').alt = 'tileupscale ' + s.label + ' result';
+      $('meta').textContent = s.src + ' → 768 px · 4x-spanx4-ch48 · 6 GB VRAM';
+    }
+    document.querySelectorAll('[data-scale]').forEach(function (b) { b.addEventListener('click', function () { st.scale = b.dataset.scale; press(b.parentNode, b); render(); }); });
+    document.querySelectorAll('button[data-mode]').forEach(function (b) { b.addEventListener('click', function () { st.mode = b.dataset.mode; press(b.parentNode, b); render(); }); });
+    document.querySelectorAll('button[data-row]').forEach(function (b) { b.addEventListener('click', function () { st.row = b.dataset.row; press(b.parentNode, b); render(); }); });
+    var pos = $('pos');
+    pos.addEventListener('input', function () { stage.style.setProperty('--pos', pos.value + '%'); });
+
+    var copy = $('copy');
+    copy.addEventListener('click', function () {
+      var done = function () { copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy'; }, 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(copy.dataset.copy).then(done, done); else done();
+    });
+
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
+    function select(t) {
+      tabs.forEach(function (x) {
+        var on = x === t;
+        x.setAttribute('aria-selected', String(on));
+        x.tabIndex = on ? 0 : -1;
+        $(x.getAttribute('aria-controls')).hidden = !on;
+      });
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () { select(t); });
+      t.addEventListener('keydown', function (e) {
+        var d = (e.key === 'ArrowDown' || e.key === 'ArrowRight') ? 1 : (e.key === 'ArrowUp' || e.key === 'ArrowLeft') ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        var n = tabs[(i + d + tabs.length) % tabs.length];
+        select(n); n.focus();
+      });
+    });
+  })();
+  </script>
 </body>
 </html>

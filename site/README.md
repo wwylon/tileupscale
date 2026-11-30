@@ -3,7 +3,7 @@
 Static landing for GitHub Pages → **https://tileupscale.dev/**.
 **Not** the operator/help tree under `docs/`.
 
-Public product / PyPI name: **tileupscale**. Import, CLI, and GitHub repo stay `upscale`.
+Public product, PyPI, import and CLI name: **tileupscale** (the old `upscale` command/import remain as deprecated aliases).
 
 ## Enable Pages (maintainer)
 

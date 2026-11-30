@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from upscale import speed_stats as ss
-from upscale.estimates import estimate_time_seconds
-from upscale.server import app
+from tileupscale import speed_stats as ss
+from tileupscale.estimates import estimate_time_seconds
+from tileupscale.server import app
 
 
 @pytest.fixture()

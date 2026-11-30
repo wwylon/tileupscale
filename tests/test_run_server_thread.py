@@ -6,7 +6,7 @@ import threading
 def test_run_server_in_worker_thread(monkeypatch):
     import uvicorn
 
-    from upscale import server
+    from tileupscale import server
 
     called = threading.Event()
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: called.set())

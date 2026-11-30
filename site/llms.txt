@@ -8,21 +8,21 @@
 pip install tileupscale
 pip install "tileupscale[server]"   # Web UI
 pip install "tileupscale[mcp]"      # MCP stdio
-upscale upscale input.png output.png --scale 4
-upscale serve                       # http://127.0.0.1:8787/en/
-upscale mcp
+tileupscale input.png output.png --scale 4
+tileupscale serve                       # http://127.0.0.1:8787/en/
+tileupscale mcp
 ```
 
 ## CLI (common)
 
-- `upscale upscale IN OUT --scale N | --target-size PX` — chain 4× passes; `--cpu`, `--fast`
-- `upscale compare IN --scale N` — models + classical
-- `upscale suggest IN` / estimate / preflight — pick model, check VRAM
-- `upscale models list`
+- `tileupscale IN OUT --scale N | --target-size PX` — chain 4× passes; `--cpu`, `--fast`
+- `tileupscale compare IN --scale N` — models + classical
+- `tileupscale suggest IN` / estimate / preflight — pick model, check VRAM
+- `tileupscale models list`
 
 ## MCP
 
-Stdio server: `upscale mcp`. Tools cover upscale/batch/compare/models/system/help/cancel. Full HTTP job API via `upscale serve` — see https://github.com/wwylon/tileupscale/blob/main/docs/api.md
+Stdio server: `tileupscale mcp`. Tools cover upscale/batch/compare/models/system/help/cancel. Full HTTP job API via `tileupscale serve` — see https://github.com/wwylon/tileupscale/blob/main/docs/api.md
 
 ## Limits
 

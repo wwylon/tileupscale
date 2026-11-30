@@ -6,13 +6,13 @@ import pytest
 
 fastmcp = pytest.importorskip("mcp.server.fastmcp")
 
-from upscale.mcp_server import build_mcp, mcp_tool_catalog  # noqa: E402
+from tileupscale.mcp_server import build_mcp, mcp_tool_catalog  # noqa: E402
 
 
 def test_mcp_tool_catalog():
     cat = mcp_tool_catalog()
     assert "upscale_image" in cat["tools"]
-    assert cat["transport_stdio"] == "upscale mcp"
+    assert cat["transport_stdio"] == "tileupscale mcp"
 
 
 def test_mcp_lists_tools():

@@ -9,8 +9,8 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from upscale.api import deps as D
-from upscale.schema import FilterSettings
+from tileupscale.api import deps as D
+from tileupscale.schema import FilterSettings
 
 router = APIRouter()
 
@@ -32,11 +32,17 @@ class EstimateBody(BaseModel):
 @router.post("/api/estimate")
 def api_estimate(body: EstimateBody) -> dict[str, Any]:
     """Honest time range; prefers learned MP/s from past jobs on this machine."""
-    from upscale.estimates import estimate_time_seconds, model_fits_vram
-    from upscale.filters import estimate_time_factor
-    from upscale.models import DEFAULT_WEIGHTS_DIR, MODELS, all_models, model_status, registry_scale
-    from upscale.speed_stats import lookup_measured_mp_s, normalize_device, work_megapixels
-    from upscale.system import gather_system_info
+    from tileupscale.estimates import estimate_time_seconds, model_fits_vram
+    from tileupscale.filters import estimate_time_factor
+    from tileupscale.models import (
+        DEFAULT_WEIGHTS_DIR,
+        MODELS,
+        all_models,
+        model_status,
+        registry_scale,
+    )
+    from tileupscale.speed_stats import lookup_measured_mp_s, normalize_device, work_megapixels
+    from tileupscale.system import gather_system_info
 
     name = body.model
     ready = body.model_ready
@@ -139,11 +145,17 @@ def api_preflight(body: PreflightBody) -> dict[str, Any]:
     """Structured sizing + resource check before enqueueing a job."""
     import click
 
-    from upscale.config import UpscaleConfig
-    from upscale.estimates import resource_check
-    from upscale.job_prep import resolve_scale_and_targets
-    from upscale.models import DEFAULT_WEIGHTS_DIR, MODELS, all_models, model_status, registry_scale
-    from upscale.system import gather_system_info
+    from tileupscale.config import UpscaleConfig
+    from tileupscale.estimates import resource_check
+    from tileupscale.job_prep import resolve_scale_and_targets
+    from tileupscale.models import (
+        DEFAULT_WEIGHTS_DIR,
+        MODELS,
+        all_models,
+        model_status,
+        registry_scale,
+    )
+    from tileupscale.system import gather_system_info
 
     cfg = UpscaleConfig(
         scale=body.scale,
@@ -212,7 +224,7 @@ async def decode_preview(file: UploadFile = File(...)) -> Response:
     import numpy as np
     from PIL import Image
 
-    from upscale.io_utils import is_vector_input, load_rgba, require_raster_suffix
+    from tileupscale.io_utils import is_vector_input, load_rgba, require_raster_suffix
 
     try:
         suffix = require_raster_suffix(file.filename)
