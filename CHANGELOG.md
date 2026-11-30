@@ -9,6 +9,9 @@ this project uses [Semantic Versioning](https://semver.org/).
 ### Changed
 - In-app help (`docs/help/`, EN+PL) covers `watch`, face restore, `--bit-depth`, and `--export-tiles dzi`.
 
+### Added
+- Windows ONNX slim desktop artifacts on GitHub Releases (`*-windows-setup-slim.exe`, portable zip, SPAN `.onnx`); landing CTA restored.
+
 ## [0.7.2] - 2026-11-30
 
 ### Added

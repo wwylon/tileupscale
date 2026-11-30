@@ -31,7 +31,7 @@ tileupscale batch ./in ./out --scale 4
 tileupscale watch ./in ./out --scale 4   # poll for new files
 ```
 
-The pip install pulls PyTorch (large, slow first install). A PyTorch-free build exists only as the Windows desktop app (ONNX Runtime); see [docs/develop.md](docs/develop.md).
+The pip install pulls PyTorch (large, slow first install). A PyTorch-free Windows desktop build (ONNX Runtime) is on [Releases](https://github.com/wwylon/tileupscale/releases) (`*-windows-setup-slim.exe` / portable zip); put `4x-spanx4-ch48.onnx` in `%LOCALAPPDATA%\Upscale\models`. Build from source: [docs/develop.md](docs/develop.md).
 
 > Package, import and command are all `tileupscale`. The old `upscale` command and `import upscale` still work but are deprecated.
 
