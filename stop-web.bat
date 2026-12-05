@@ -16,4 +16,6 @@ powershell -NoProfile -Command ^
   "}"
 
 echo Done.
+if /i "%~1"=="--no-pause" exit /b 0
+if defined TQ_OPERATOR exit /b 0
 pause

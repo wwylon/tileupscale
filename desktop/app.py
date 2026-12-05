@@ -85,6 +85,31 @@ def _start_server() -> None:
     run_server(host=HOST, port=PORT)
 
 
+def _menu_texts() -> dict[str, str]:
+    """Native-menu texts in the OS language, from the UI catalogues (English fills gaps)."""
+    import json
+    import locale
+
+    code = ""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            code = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), "")
+        else:
+            code = os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
+    except (AttributeError, OSError):
+        pass
+    root = Path(os.environ.get("UPSCALE_LOCALES_DIR") or Path(__file__).resolve().parent.parent / "locales")
+    texts: dict[str, str] = {}
+    for name in ("en", code[:2].lower()):
+        try:
+            texts.update(json.loads((root / f"{name}.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+    return texts
+
+
 def main() -> None:
     _prepare_env()
     try:
@@ -156,20 +181,25 @@ def main() -> None:
     try:
         from webview.menu import Menu, MenuAction
 
+        texts = _menu_texts()
+
+        def _t(key: str, fallback: str) -> str:
+            return texts.get(key, fallback)
+
         menu = [
             Menu(
-                "Help",
+                _t("desktop.menu.help", "Help"),
                 [
-                    MenuAction("Check for updates…", _menu_updates),
-                    MenuAction("License", _menu_license),
-                    MenuAction("About Upscale", _menu_about),
+                    MenuAction(_t("settings.check_updates", "Check for updates…"), _menu_updates),
+                    MenuAction(_t("desktop.menu.license", "License"), _menu_license),
+                    MenuAction(_t("desktop.menu.about", "About Upscale"), _menu_about),
                 ],
             ),
             Menu(
-                "Models",
+                _t("nav.models", "Models"),
                 [
-                    MenuAction("Model library…", _menu_models),
-                    MenuAction("Open models folder", _menu_open_models),
+                    MenuAction(_t("desktop.menu.model_library", "Model library…"), _menu_models),
+                    MenuAction(_t("desktop.menu.open_models", "Open models folder"), _menu_open_models),
                 ],
             ),
         ]

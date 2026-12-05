@@ -119,6 +119,11 @@ class Component extends DCLogic {
     if(/span|fast|ch48|nomosuni_span/.test(blob)) return 'Fast';
     return 'Photo';
   }
+  builtinDesc(name,fallback){
+    const key='models.desc.'+String(name).toLowerCase().replace(/[^a-z0-9]+/g,'_');
+    const s=i18n.t(key);
+    return s===key?fallback:s;
+  }
   mapApiModels(api){
     return (api||[]).map(m=>[
       m.name,
@@ -206,7 +211,7 @@ class Component extends DCLogic {
       rows: list.map(m => {
         const id=m[0], meta=metaOf(id);
         return {
-          id, label: meta.label!=null?meta.label:id, desc: meta.description!=null?meta.description:(m[1]||''),
+          id, label: meta.label!=null?meta.label:id, desc: meta.description!=null?meta.description:this.builtinDesc(id,m[1]||''),
           visible: !this.isHidden(id),
           toggleVis: e => { const on=e.target.checked; this.setState(st=>{ const hidden=on?(st.hiddenModels||[]).filter(n=>n!==id):[...(st.hiddenModels||[]).filter(n=>n!==id),id]; this.saveHidden(hidden); return{hiddenModels:hidden}; }); },
           onLabel: e => { const v=e.target.value; this.setState(st=>{ const modelMeta={...(st.modelMeta||{}),[id]:{...(st.modelMeta||{})[id],label:v}}; this.saveMeta(modelMeta); return{modelMeta}; }); },

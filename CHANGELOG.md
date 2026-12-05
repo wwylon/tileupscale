@@ -6,6 +6,17 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-05
+
+### Added
+- Chinese and Arabic translations brought up to date.
+- Localized preset names, model descriptions, desktop menu and Windows installer.
+
+### Fixed
+- Previously untranslated strings in the Web UI (including parameter sweep).
+- `web.bat` refuses to start when its port is already taken.
+- `tileupscale.__version__` and the About panel report the released version.
+
 ## [0.7.3] - 2026-11-30
 
 ### Added

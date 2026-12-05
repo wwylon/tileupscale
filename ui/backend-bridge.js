@@ -54,6 +54,23 @@
     [/^Unsupported weights extension: (.+)$/, (m) => i18n.t("server.model.bad_extension", { ext: m[1] })],
     [/^Unknown model: (.+)$/, (m) => i18n.t("server.model.unknown", { name: m[1] })],
   ];
+  /** Server preset names and notes are English; show the catalogue text when there is one. */
+  function localizePresets(presets) {
+    const tr = (key, fallback) => {
+      const s = i18n.t(key);
+      return s === key ? fallback : s;
+    };
+    return {
+      ...presets,
+      options: (presets.options || []).map((p) => ({ ...p, label: tr(`presets.opt.${p.id}`, p.label) })),
+      gpus: (presets.gpus || []).map((g) => ({
+        ...g,
+        label: tr(`presets.gpu.${g.id}`, g.label),
+        description: g.description ? tr(`presets.gpu_note.${g.id}`, g.description) : g.description,
+      })),
+    };
+  }
+
   async function serverError(res) {
     let text = await res.text();
     try {
@@ -289,7 +306,7 @@
         (sys.vram_free_mb != null ? " · " + i18n.t("sys.vram_free", { mb: Math.round(sys.vram_free_mb) }) : "");
       const patch = { deviceLabel: label, noGpu: !sys.cuda_available && !sys.mps_available };
       if (algorithms && algorithms.length) patch.apiAlgorithms = algorithms;
-      if (presets) patch.apiPresets = presets;
+      if (presets) patch.apiPresets = localizePresets(presets);
       if (sys.backend) patch.backend = sys.backend;
       if (sys.backend === "onnx") {
         const missing = (models || []).filter(

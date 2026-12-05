@@ -27,4 +27,4 @@ __all__ = [
     "resolve_device",
 ]
 
-__version__ = "0.7.1"
+__version__ = "0.7.4"

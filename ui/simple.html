@@ -41,7 +41,7 @@
           <sc-if value="{{ isRunning }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;background:color-mix(in srgb,var(--color-bg) 82%,transparent);display:flex;flex-direction:column;justify-content:flex-end;padding:24px;gap:12px"><div style="font-family:var(--font-heading);font-weight:800;font-size:56px;letter-spacing:-0.02em;line-height:1">{{ pct }}%</div><div style="font-size:14px">{{ stage }}</div><button class="btn btn-secondary" style="align-self:flex-start" onClick="{{ cancel }}" data-i18n="action.cancel">Cancel</button></div></sc-if>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 24px;border-top:2px solid var(--color-divider);flex-wrap:wrap">
-          <span style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ name }} · {{ srcDims }} px{{ zoomLabel }}</span>
+          <span style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ fileMeta }}</span>
           <span style="font-size:13px">{{ hint }}</span>
           <button class="btn btn-ghost" onClick="{{ clear }}" data-i18n="simple.choose_another">Choose another</button>
         </div>
@@ -58,7 +58,7 @@
       <section style="padding:24px;display:flex;flex-direction:column;gap:12px;border-bottom:2px solid var(--color-divider)">
         <div style="font-size:12px;font-weight:700;letter-spacing:.08em" data-i18n="simple.step_size">2 · HOW BIG?</div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><sc-for list="{{ sizes }}" as="o" hint-placeholder-count="3"><button class="btn btn-secondary" style="{{ o.style }}" onClick="{{ o.pick }}">{{ o.label }}</button></sc-for></div>
-        <div style="font-family:var(--font-heading);font-weight:800;font-size:28px;letter-spacing:-0.02em;line-height:1.1">{{ outDims }} px</div>
+        <div style="font-family:var(--font-heading);font-weight:800;font-size:28px;letter-spacing:-0.02em;line-height:1.1">{{ outDimsPx }}</div>
         <div style="font-size:13px">{{ outInfo }}</div>
       </section>
       <section style="padding:24px;display:flex;flex-direction:column;gap:14px;flex:1">
@@ -104,6 +104,7 @@ class Component extends DCLogic {
     return {
       fileRef:this.fileRef, stageRef:this.stageRef, noFile:!s.url, hasFile:!!s.url, isDone:done, isRunning:running, pct:s.pct, stage:s.stage||i18n.t('simple.working_on_it'), name:s.name, srcDims:s.w?s.w.toLocaleString('en')+'×'+s.h.toLocaleString('en'):'',
       zoomLabel:z!==1?' · '+Math.round(z*10)/10+'×':'',
+      fileMeta:s.w?i18n.t('simple.file_meta',{name:s.name,dims:s.w.toLocaleString('en')+'×'+s.h.toLocaleString('en'),zoom:z!==1?' · '+Math.round(z*10)/10+'×':''}):s.name,
       pick:()=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.fileRef.current&&this.fileRef.current.click();}, onFile:e=>{this.load(e.target.files[0]);e.target.value='';},
       onOver:e=>e.preventDefault(), onDrop:e=>{e.preventDefault();if(running){alert(i18n.t('alert.stop_to_change'));return;}this.load(e.dataTransfer.files[0]);},
       clear:()=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}clearInterval(this.t);this._jobId=null;try{if(this._jobEs){this._jobEs.close();this._jobEs=null;}}catch(e){}if(window.UpscaleBackend&&window.UpscaleBackend.clearWorkspace)window.UpscaleBackend.clearWorkspace(this);this.setState({file:null,url:null,resultUrl:null,displayUrl:null,urlAfter:null,jobId:null,w:0,h:0,status:'idle',pct:0,zoom:1,px:0,py:0,stage:''});},
@@ -117,7 +118,7 @@ class Component extends DCLogic {
       hint:done?i18n.t('simple.hint_done'):running?'':i18n.t('simple.hint_idle'),
       types:this.TYPES.map(o=>({title:o[1],note:o[2],pick:()=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({type:o[0]});},style:'text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:12px;margin-bottom:-2px;font-family:inherit;color:var(--color-text);border:2px solid '+(s.type===o[0]?'var(--color-accent)':'var(--color-text)')+';background:'+(s.type===o[0]?'var(--color-accent-100)':'transparent')+';opacity:'+(running?.5:1)})),
       sizes:[2,4,8].map(v=>({label:v+'×',pick:()=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({scale:v});},style:'font-size:20px;padding:12px 0;justify-content:flex-start;padding-left:14px;'+(s.scale===v?'background:var(--color-text);color:var(--color-bg)':'')+';opacity:'+(running?.5:1)})),
-      outDims:s.w?ow.toLocaleString('en')+' × '+oh.toLocaleString('en'):'—',
+      outDims:s.w?ow.toLocaleString('en')+' × '+oh.toLocaleString('en'):'—', outDimsPx:s.w?i18n.t('units.dims_px',{dims:ow.toLocaleString('en')+' × '+oh.toLocaleString('en')}):'—',
       outInfo:s.w?i18n.t('simple.out_info',{mp:(mp<10?mp.toFixed(1):Math.round(mp)),size:fb(ow*oh*1.5),time:fmtT(secs)}):i18n.t('simple.out_empty'),
       preview:s.preview, onPreview:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({preview:e.target.checked,status:'idle'});},
       goOpacity:s.file&&!running?1:.45, goLabel:running?i18n.t('simple.working_pct',{pct:s.pct}):done?i18n.t('simple.again'):s.preview?i18n.t('simple.preview_part'):i18n.t('action.upscale'),
