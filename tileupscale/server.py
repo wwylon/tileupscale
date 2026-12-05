@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from .cli import settings_to_cli
 from .config import UpscaleConfig
+from .data_paths import DATA_ROOT
 from .engine import execute
 from .models import (
     DEFAULT_WEIGHTS_DIR,
@@ -37,10 +38,9 @@ def _env_path(name: str, default: Path) -> Path:
     return Path(raw) if raw else default
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-UI_DIR = _env_path("UPSCALE_UI_DIR", PROJECT_ROOT / "ui")
-LOCALES_DIR = _env_path("UPSCALE_LOCALES_DIR", PROJECT_ROOT / "locales")
-DOCS_DIR = _env_path("UPSCALE_DOCS_DIR", PROJECT_ROOT / "docs")
+UI_DIR = _env_path("UPSCALE_UI_DIR", DATA_ROOT / "ui")
+LOCALES_DIR = _env_path("UPSCALE_LOCALES_DIR", DATA_ROOT / "locales")
+DOCS_DIR = _env_path("UPSCALE_DOCS_DIR", DATA_ROOT / "docs")
 def _default_jobs_root() -> Path:
     """Prefer a per-user app data dir over the shared system temp."""
     import os

@@ -6,6 +6,11 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-05
+
+### Fixed
+- PyPI installs now include the Web UI, translations and help pages; `tileupscale serve` had no interface in 0.7.5 and likely earlier.
+
 ## [0.7.5] - 2026-12-05
 
 ### Added

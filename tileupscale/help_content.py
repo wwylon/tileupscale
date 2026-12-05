@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .data_paths import DATA_ROOT
+
 HELP_TOPICS = [
     "size",
     "crop",
@@ -35,7 +37,7 @@ def docs_root() -> Path:
     override = os.environ.get("UPSCALE_DOCS_DIR")
     if override:
         return Path(override) / "help"
-    return Path(__file__).resolve().parent.parent / "docs" / "help"
+    return DATA_ROOT / "docs" / "help"
 
 
 def _require_safe(name: str, kind: str) -> str:
