@@ -14,6 +14,8 @@ import urllib.request
 import warnings
 from pathlib import Path
 
+from .model_dir import default_weights_dir
+
 _MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 # Hosts we allow for registry downloads (built-in + common mirrors).
 _DOWNLOAD_HOST_ALLOW = frozenset(
@@ -116,7 +118,7 @@ MODELS: dict[str, dict] = {
 }
 
 FAST_MODEL = "4x-spanx4-ch48"
-DEFAULT_WEIGHTS_DIR = Path(__file__).parent.parent / "models"
+DEFAULT_WEIGHTS_DIR = default_weights_dir()
 
 _DOWNLOAD_TIMEOUT = 60
 _DOWNLOAD_RETRIES = 3

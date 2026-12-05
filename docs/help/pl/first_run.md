@@ -3,7 +3,7 @@
 ## Python (pip)
 
 1. Instalacja: `pip install tileupscale`, potem `tileupscale setup` (pobiera domyślny model i sprawdza GPU).
-2. `tileupscale models list` — pierwsze powiększenie pobiera wagi do `models/`.
+2. `tileupscale models list` — pierwsze powiększenie pobiera wagi do folderu danych użytkownika (Windows: `%LOCALAPPDATA%\Upscale\models`; zmienisz to przez `UPSCALE_MODELS_DIR`).
 3. `tileupscale suggest samples/tiny.png` — podpowiedź modelu.
 4. `tileupscale input.png out.png --scale 4 --cpu` bez CUDA.
 5. UI: `tileupscale serve` → http://127.0.0.1:8787/en/ (domyślnie **Widok prosty**; ostatni wybór prosty/zaawansowany jest zapamiętywany).

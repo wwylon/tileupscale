@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tileupscale"
-version = "0.7.6"
+version = "0.7.7"
 description = "Local AI image upscaler & MCP server: multi-pass Real-ESRGAN/HAT/SPAN to 16K+ BigTIFF with VRAM-safe tiled blending, seamless texture mode, and crop comparison."
 readme = "README.md"
 requires-python = ">=3.10"

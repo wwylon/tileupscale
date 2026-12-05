@@ -6,6 +6,11 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-06
+
+### Changed
+- Pip installs store model weights in a per-user folder (Windows `%LOCALAPPDATA%\Upscale\models`, macOS `~/Library/Application Support/Upscale/models`, Linux `~/.local/share/upscale/models`) instead of inside the Python install. `UPSCALE_MODELS_DIR` overrides it. Weights from earlier versions keep being used until the per-user folder exists.
+
 ## [0.7.6] - 2026-12-05
 
 ### Fixed
