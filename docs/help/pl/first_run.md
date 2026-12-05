@@ -2,7 +2,7 @@
 
 ## Python (pip)
 
-1. Instalacja: `pip install tileupscale` (dodaj `[server]` dla Web UI).
+1. Instalacja: `pip install tileupscale`, potem `tileupscale setup` (pobiera domyślny model i sprawdza GPU).
 2. `tileupscale models list` — pierwsze powiększenie pobiera wagi do `models/`.
 3. `tileupscale suggest samples/tiny.png` — podpowiedź modelu.
 4. `tileupscale input.png out.png --scale 4 --cpu` bez CUDA.

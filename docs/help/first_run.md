@@ -2,7 +2,7 @@
 
 ## Python (pip)
 
-1. Install: `pip install tileupscale` (add `[server]` for the Web UI).
+1. Install: `pip install tileupscale`, then `tileupscale setup` (downloads the default model, checks the GPU).
 2. Run `tileupscale models list` — first upscale downloads weights into `models/`.
 3. Try `tileupscale suggest samples/tiny.png` for a model hint.
 4. Upscale: `tileupscale input.png out.png --scale 4 --cpu` on machines without CUDA.

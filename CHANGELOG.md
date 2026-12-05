@@ -6,6 +6,17 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-05
+
+### Added
+- `tileupscale setup` downloads the default model and reports whether the GPU is usable, with the fix if not.
+
+### Fixed
+- Commands could take minutes to start on machines with a large system temp folder: startup cleanup now only enters tileupscale's own temp folders.
+
+### Changed
+- `pip install tileupscale` now includes the Web UI and MCP server. The `[server]` and `[mcp]` extras still work.
+
 ## [0.7.4] - 2026-12-05
 
 ### Added

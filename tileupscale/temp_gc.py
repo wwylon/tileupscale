@@ -29,6 +29,17 @@ def _age_s(path: Path, now: float) -> float | None:
         return None
 
 
+def _walk(root: Path, *, is_system_temp: bool):
+    """Paths to inspect. The system temp is shared and can be huge: only enter our own dirs."""
+    if not is_system_temp:
+        yield from root.rglob("*")
+        return
+    for child in root.iterdir():
+        yield child
+        if child.name.startswith(_TEMP_DIR_PREFIXES) and child.is_dir():
+            yield from child.rglob("*")
+
+
 def sweep_orphan_temps(
     *,
     older_than_s: float | None = None,
@@ -99,10 +110,9 @@ def sweep_orphan_temps(
 
         # Loose mmap files under jobs / temp trees (left after hard kill).
         try:
-            for path in root.rglob("*"):
-                if not path.is_file():
-                    continue
-                if not _is_orphan_mmap(path):
+            for path in _walk(root, is_system_temp=root == tr.resolve()):
+                # Name check first: it is free, is_file() costs a stat.
+                if not _is_orphan_mmap(path) or not path.is_file():
                     continue
                 age = _age_s(path, now)
                 if age is None or age < ttl:

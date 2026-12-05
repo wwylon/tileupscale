@@ -6,8 +6,8 @@
 
 ```bash
 pip install tileupscale
-pip install "tileupscale[server]"   # Web UI
-pip install "tileupscale[mcp]"      # MCP stdio
+pip install tileupscale     # CLI, Web UI, MCP
+tileupscale setup           # default model + GPU check
 tileupscale input.png output.png --scale 4
 tileupscale serve                       # http://127.0.0.1:8787/en/
 tileupscale mcp

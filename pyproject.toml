@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tileupscale"
-version = "0.7.4"
+version = "0.7.5"
 description = "Local AI image upscaler & MCP server: multi-pass Real-ESRGAN/HAT/SPAN to 16K+ BigTIFF with VRAM-safe tiled blending, seamless texture mode, and crop comparison."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -23,6 +23,11 @@ dependencies = [
     "click",
     "numpy",
     "pydantic>=2.0",
+    # Web UI + job API (`serve`) and MCP stdio server (`mcp`) work out of the box.
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "python-multipart>=0.0.9",
+    "mcp>=1.0",
 ]
 
 classifiers = [
@@ -46,8 +51,9 @@ Issues = "https://github.com/wwylon/tileupscale/issues"
 
 [project.optional-dependencies]
 ui = ["gradio>=4.0"]
-server = ["fastapi>=0.110", "uvicorn[standard]>=0.27", "python-multipart>=0.0.9"]
-mcp = ["mcp>=1.0"]
+# Now part of the base install; kept so existing `tileupscale[server]` / `[mcp]` commands still work.
+server = []
+mcp = []
 desktop = ["pywebview>=5.0"]
 # Adds ONNX Runtime + desktop deps for the Windows exe build. Does NOT remove torch (a core
 # dependency); the shipped exe is built without it by desktop/build_windows_slim.ps1.

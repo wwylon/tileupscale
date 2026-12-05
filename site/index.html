@@ -26,7 +26,7 @@
     "operatingSystem": "Windows, macOS, Linux",
     "url": "https://tileupscale.dev/",
     "downloadUrl": "https://pypi.org/project/tileupscale/",
-    "softwareVersion": "0.7.4",
+    "softwareVersion": "0.7.5",
     "license": "https://opensource.org/licenses/MIT",
     "description": "Local AI image upscaler & MCP server: multi-pass Real-ESRGAN/HAT/SPAN to 16K+ BigTIFF with VRAM-safe tiled blending, seamless texture mode, and crop comparison.",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -227,7 +227,7 @@
   <header class="nav">
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="#top"><img src="icon.png" alt="" width="26" height="26"><span class="wm">tile<span>upscale</span></span></a>
-      <a class="pill" href="https://github.com/wwylon/tileupscale/releases/tag/v0.7.4">v0.7.4</a>
+      <a class="pill" href="https://github.com/wwylon/tileupscale/releases/tag/v0.7.5">v0.7.5</a>
       <div class="nav-links">
         <a href="#proof">Proof</a>
         <a href="#how">How it works</a>
@@ -407,7 +407,8 @@ execute(UpscaleConfig(
           <div class="card panel" role="tabpanel" id="p-ui" aria-labelledby="t-ui" hidden>
             <div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span>http://127.0.0.1:8787/en/</span></div>
             <img src="img/ui-simple.webp" width="1440" height="900" loading="lazy" decoding="async" alt="tileupscale Simple web UI: drop zone, content type and scale controls">
-<pre>pip install "tileupscale[server]"
+<pre>pip install tileupscale
+tileupscale setup
 tileupscale serve</pre>
           </div>
           <div class="card panel" role="tabpanel" id="p-mcp" aria-labelledby="t-mcp" hidden>
@@ -471,7 +472,7 @@ tileupscale photo.png photo@8x.png --scale 8 --gpu 6gb
 tileupscale presets gpus
 
 <span class="c"># local web UI on :8787</span>
-pip install "tileupscale[server]" &amp;&amp; tileupscale serve</pre>
+pip install tileupscale &amp;&amp; tileupscale serve</pre>
         </div>
       </div>
     </section>

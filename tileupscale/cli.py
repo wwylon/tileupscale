@@ -9,7 +9,14 @@ import click
 
 from .config import UpscaleConfig
 from .engine import execute
-from .models import DEFAULT_WEIGHTS_DIR, MODELS, add_external_model, all_models, model_status
+from .models import (
+    DEFAULT_WEIGHTS_DIR,
+    MODELS,
+    add_external_model,
+    all_models,
+    ensure_model,
+    model_status,
+)
 from .naming import resolve_output_path
 from .pipeline import DEFAULT_DISK_INTERMEDIATE_THRESHOLD
 from .schema import FilterSettings, NamePattern, OnExists
@@ -614,6 +621,23 @@ def compare_cmd(
     for r in results:
         status = r["error"] or r["path"]
         click.echo(f"{r['model']}: {r['seconds']}s → {status}")
+
+
+@cli.command("setup")
+@click.option("--model", "-m", default="RealESRGAN_x4plus", show_default=True)
+@click.option("--weights-dir", type=click.Path(path_type=Path), default=None)
+def setup_cmd(model: str, weights_dir: Path | None) -> None:
+    """Download the default model and check GPU support (run once after install)."""
+    from .setup_check import gpu_report
+
+
+    try:
+        path = ensure_model(model, weights_dir or DEFAULT_WEIGHTS_DIR)
+    except Exception as exc:  # noqa: BLE001
+        raise click.ClickException(f"Could not get model {model}: {exc}") from exc
+    click.echo(f"Model ready: {path}")
+    for line in gpu_report():
+        click.echo(line)
 
 
 @cli.group("models")

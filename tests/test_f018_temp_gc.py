@@ -31,3 +31,15 @@ def test_sweep_keeps_checkpoint_mmap(tmp_path: Path):
     ck.write_text('{"flush_row": 1}', encoding="utf-8")
     sweep_orphan_temps(older_than_s=0, jobs_root=tmp_path, temp_root=tmp_path / "tmp")
     assert mmap.exists()
+
+
+def test_sweep_does_not_walk_foreign_temp_dirs(tmp_path: Path):
+    temp = tmp_path / "tmp"
+    foreign = temp / "other-app"
+    ours = temp / "upscale-jobs"
+    for d in (foreign, ours):
+        d.mkdir(parents=True)
+        (d / "pass_1_out.uint8.mmap").write_bytes(b"\0")
+    sweep_orphan_temps(older_than_s=-1, jobs_root=tmp_path / "none", temp_root=temp)
+    assert (foreign / "pass_1_out.uint8.mmap").exists()
+    assert not (ours / "pass_1_out.uint8.mmap").exists()

@@ -18,10 +18,8 @@ Homepage: [tileupscale.dev](https://tileupscale.dev/)
 ## Install
 
 ```bash
-pip install tileupscale
-pip install "tileupscale[server]"   # web UI + job API
-pip install "tileupscale[mcp]"      # MCP tools for agents
-# or: pipx install tileupscale
+pip install tileupscale     # CLI, web UI and MCP server; or: pipx install tileupscale
+tileupscale setup           # download the default model, check the GPU
 ```
 
 ```bash
@@ -31,7 +29,7 @@ tileupscale batch ./in ./out --scale 4
 tileupscale watch ./in ./out --scale 4   # poll for new files
 ```
 
-The pip install pulls PyTorch (large, slow first install). A PyTorch-free Windows desktop build (ONNX Runtime) is on [Releases](https://github.com/wwylon/tileupscale/releases) (`*-windows-setup-slim.exe` / portable zip); put `4x-spanx4-ch48.onnx` in `%LOCALAPPDATA%\Upscale\models`. Build from source: [docs/develop.md](docs/develop.md).
+The pip install pulls PyTorch (large, slow first install). A PyTorch-free Windows desktop build (ONNX Runtime) is on [Releases](https://github.com/wwylon/tileupscale/releases) (`*-windows-setup-slim.exe` / portable zip); it downloads the SPAN model on first use. Build from source: [docs/develop.md](docs/develop.md).
 
 > Package, import and command are all `tileupscale`. The old `upscale` command and `import upscale` still work but are deprecated.
 
@@ -83,7 +81,7 @@ Also `3gb`, `10gb` and `32gb`. A smaller tile only costs speed, never quality: o
 
 **No GPU?** tileupscale still works on the CPU, just much slower (minutes per image instead of seconds). `--fast` (SPAN) is the comfortable choice there.
 
-From a clone: `pip install -e ".[server,mcp]"` or `pip install "git+https://github.com/wwylon/tileupscale.git"`.
+From a clone: `pip install -e .` or `pip install "git+https://github.com/wwylon/tileupscale.git"`.
 
 ## Highlights
 
