@@ -16,6 +16,11 @@ tileupscale mcp
 | --- | --- | --- |
 | `--scale`, `-s` | — | Mutually exclusive with `--target-size` |
 | `--target-size`, `-t` | — | Long edge px |
+| `--print-size` | — | `60x90cm`, `8.5x11in`, `200x300mm`: fit the image inside that print size at `--dpi` (aspect kept; box rotates to match the image). Not with `--scale`/`--target-size` |
+| `--dpi` | 300 | DPI used by `--print-size` |
+| `--dry-run` | off | `upscale` only: print output size, passes, time range and resource checks; write nothing |
+| `--json` | off | With `--dry-run`: machine-readable report |
+| `--json-events` | off | `upscale` only: stdout is one JSON object per line: `started`, engine progress (`loading_model`, `progress`, `tile`, `pass_complete`, `writing`), then `completed` (output path, size, seconds) or `error` (exit code 1). Not with `--dry-run` |
 | `--model`, `-m` | RealESRGAN_x4plus | Built-in name or path |
 | `--crop` | — | `x,y,w,h` |
 | `--strength` | 1.0 | Blend with Lanczos |

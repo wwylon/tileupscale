@@ -271,3 +271,46 @@ def record_from_job(
         algorithm=algorithm,
         model_scale=model_scale,
     )
+
+
+def record_cfg_run(cfg: Any, seconds: float) -> dict[str, Any] | None:
+    """Learn MP/s from a finished CLI/MCP run (same sample the web jobs record).
+
+    Never raises: calibration is best effort and must not fail an upscale.
+    """
+    try:
+        from PIL import Image
+
+        from .estimates import output_dimensions
+        from .models import FAST_MODEL, registry_scale
+        from .system import gather_system_info
+
+        if cfg.input is None:
+            return None
+        with Image.open(cfg.input) as im:
+            src_w, src_h = im.size
+        if cfg.crop is not None:
+            src_w, src_h = max(1, int(cfg.crop[2])), max(1, int(cfg.crop[3]))
+        _w, _h, scale = output_dimensions(
+            src_w,
+            src_h,
+            scale=cfg.scale,
+            target_size=cfg.target_size,
+            width=cfg.width,
+            height=cfg.height,
+        )
+        model = FAST_MODEL if getattr(cfg, "fast", False) else cfg.model
+        info = gather_system_info(device=cfg.resolved_device_str(), fp16=cfg.half)
+        return record_from_job(
+            model=model,
+            device=normalize_device(info.device or cfg.resolved_device_str()),
+            seconds=seconds,
+            src_w=src_w,
+            src_h=src_h,
+            scale=float(scale),
+            half=bool(cfg.half),
+            algorithm=cfg.algorithm,
+            model_scale=registry_scale(model),
+        )
+    except Exception:  # noqa: BLE001
+        return None

@@ -6,6 +6,22 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-06
+
+### Fixed
+- Time estimates were far too optimistic before a first run on a machine (a 48 MP job on a 6 GB laptop GPU was estimated at 4-8 s and took 192 s). Default speeds now come from measurements and err slow, uncalibrated ranges are wider and say so, and CLI/MCP runs now teach the estimator like web jobs do.
+- System info no longer crashes when CUDA is reported but no GPU is usable (for example `CUDA_VISIBLE_DEVICES` empty); VRAM is reported as unknown.
+
+### Changed
+- Headline claims now state only what is measured: a 48-megapixel (8000x6000) result runs on a 6 GB GPU, and tiled output blends to within 5/255 of a single pass (README, site, `llms.txt`). The unmeasured "zero seams, zero OOM" wording is removed.
+- README: first-win table for CLI, Web UI and MCP.
+
+### Added
+- `tileupscale IN OUT --json-events`: progress as JSON lines (`started`, engine events, `completed` / `error`) for scripts and agents.
+- `tileupscale IN OUT --dry-run [--json]` and MCP tool `estimate_upscale`: output size, pass count, time range and resource check before running; nothing is written.
+- `--print-size 60x90cm|8.5x11in|200x300mm` with `--dpi` (default 300): fits the image inside the print size, keeping its aspect ratio.
+- `server.json` for the Official MCP Registry (submission needs the next PyPI release, which carries the `mcp-name` line).
+
 ## [0.7.7] - 2026-12-06
 
 ### Changed

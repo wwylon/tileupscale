@@ -34,10 +34,14 @@ def gather_system_info(
             getattr(torch.backends, "mps", None) and torch.backends.mps.is_available()
         )
         if getattr(dev, "type", None) == "cuda":
-            gpu_name = torch.cuda.get_device_name(dev)
-            free_b, total_b = torch.cuda.mem_get_info(dev)
-            vram_total = int(total_b // (1024 * 1024))
-            vram_free = int(free_b // (1024 * 1024))
+            try:
+                gpu_name = torch.cuda.get_device_name(dev)
+                free_b, total_b = torch.cuda.mem_get_info(dev)
+                vram_total = int(total_b // (1024 * 1024))
+                vram_free = int(free_b // (1024 * 1024))
+            except (AssertionError, RuntimeError):
+                # CUDA reported but no usable device (e.g. CUDA_VISIBLE_DEVICES empty).
+                gpu_name = vram_total = vram_free = None
         auto_tile = auto_tile_size(dev, fp16)
     except ImportError:
         # Slim / ONNX desktop — report ORT providers instead of Torch

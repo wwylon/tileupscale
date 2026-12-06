@@ -1,6 +1,6 @@
 # tileupscale
 
-> Upscale images to 16K+ & BigTIFF on any GPU (or CPU)—zero seams, zero OOM crashes, zero cloud uploads. Multi-pass Real-ESRGAN / HAT / SPAN (spandrel) with VRAM-safe feather-blended tiles, seamless texture wrap, strip checkpoints, alpha preservation. Interfaces: CLI (`batch` / `watch`), Python API, local Web UI (`tileupscale serve`), MCP stdio. PyPI `tileupscale`. Homepage: https://tileupscale.dev/. No telemetry.
+> Upscale images to 16K+ & BigTIFF locally. A 48-megapixel result (8000x6000) runs on a 6 GB GPU, and tiles blend to within 5/255 of a single pass. No cloud uploads. Multi-pass Real-ESRGAN / HAT / SPAN (spandrel) with VRAM-safe feather-blended tiles, seamless texture wrap, strip checkpoints, alpha preservation. Interfaces: CLI (`batch` / `watch`), Python API, local Web UI (`tileupscale serve`), MCP stdio. PyPI `tileupscale`. Homepage: https://tileupscale.dev/. No telemetry.
 
 ## Docs
 

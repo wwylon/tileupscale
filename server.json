@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
+  "name": "io.github.wwylon/tileupscale",
+  "description": "Upscale huge images locally with VRAM-safe tiles; no cloud uploads.",
+  "version": "0.7.8",
+  "repository": {
+    "url": "https://github.com/wwylon/tileupscale",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registry_type": "pypi",
+      "identifier": "tileupscale",
+      "version": "0.7.8",
+      "transport": { "type": "stdio" },
+      "package_arguments": [{ "type": "positional", "value": "mcp" }]
+    }
+  ]
+}

@@ -76,7 +76,7 @@ pip install tileupscale
 tileupscale mcp
 ```
 
-Tools: `upscale_image`, `batch_upscale`, `compare_models`, `list_models`, `add_model`, `system_info`, `get_help`, `cancel_job`.
+Tools: `upscale_image`, `estimate_upscale` (dry run: sizes, passes, time, resource check; accepts `scale`, `target_size` or `print_size` + `dpi`), `batch_upscale`, `compare_models`, `list_models`, `add_model`, `system_info`, `get_help`, `cancel_job`.
 
 This is a **subset** of the HTTP job API (scale/model/device/half primarily). Full filters/crop/format live on REST. `GET /mcp` is a JSON catalog for discovery, not an HTTP MCP transport.
 

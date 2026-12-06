@@ -1,6 +1,6 @@
 # tileupscale
 
-> Upscale images to 16K+ & BigTIFF on any GPU or CPU—zero seams, zero OOM crashes, zero cloud uploads. Local AI upscaler & MCP server with VRAM-safe tiled blending, seamless textures, CLI + Web UI. Homepage https://tileupscale.dev/ · GitHub https://github.com/wwylon/tileupscale · PyPI https://pypi.org/project/tileupscale/
+> Upscale images to 16K+ & BigTIFF locally. A 48-megapixel result (8000x6000) runs on a 6 GB GPU, and tiles blend to within 5/255 of a single pass. No cloud uploads. Local AI upscaler & MCP server with VRAM-safe tiled blending, seamless textures, CLI + Web UI. Homepage https://tileupscale.dev/ · GitHub https://github.com/wwylon/tileupscale · PyPI https://pypi.org/project/tileupscale/
 
 ## Install
 

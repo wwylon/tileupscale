@@ -124,6 +124,16 @@ def _common_options(fn):
     opts = [
         click.option("--scale", "-s", type=float, default=None),
         click.option("--target-size", "-t", type=int, default=None),
+        click.option(
+            "--print-size",
+            default=None,
+            metavar="WxH{cm,mm,in}",
+            help=(
+                "Print size such as 60x90cm or 8.5x11in; the image is scaled to fit "
+                "inside it at --dpi (aspect ratio kept). Replaces --scale/--target-size."
+            ),
+        ),
+        click.option("--dpi", type=int, default=300, show_default=True, help="DPI for --print-size."),
         click.option("--model", "-m", default="RealESRGAN_x4plus", show_default=True),
         click.option(
             "--algorithm",
@@ -337,12 +347,86 @@ def _apply_gpu_preset(kw: dict) -> None:
         kw["half"] = True
 
 
+def _execute_and_learn(cfg: UpscaleConfig) -> Path:
+    """Run ``execute`` and feed the measured speed back into time estimates."""
+    import time
+
+    from .speed_stats import record_cfg_run
+
+    start = time.monotonic()
+    out = execute(cfg)
+    record_cfg_run(cfg, time.monotonic() - start)
+    return out
+
+
+def _execute_with_events(cfg: UpscaleConfig) -> None:
+    """Run one job and print JSON-lines events: started, engine progress, completed/error."""
+    import json as _json
+    import time
+
+    from .speed_stats import record_cfg_run
+
+    def emit(event: dict) -> None:
+        click.echo(_json.dumps(event, default=str, ensure_ascii=False))
+
+    cfg.quiet = True  # keep stdout for events only
+    emit(
+        {
+            "type": "started",
+            "input": str(cfg.input),
+            "output": str(cfg.output),
+            "model": cfg.model,
+            "scale": cfg.scale,
+            "target_size": cfg.target_size,
+        }
+    )
+    start = time.monotonic()
+    try:
+        out = execute(cfg, on_progress=emit)
+    except Exception as exc:  # noqa: BLE001
+        emit({"type": "error", "error": type(exc).__name__, "message": str(exc)})
+        raise SystemExit(1) from exc
+    seconds = time.monotonic() - start
+    record_cfg_run(cfg, seconds)
+    size = None
+    try:
+        from PIL import Image
+
+        with Image.open(out) as im:
+            size = [int(im.size[0]), int(im.size[1])]
+    except Exception:  # noqa: BLE001
+        pass
+    emit({"type": "completed", "output": str(out), "output_size": size, "seconds": round(seconds, 1)})
+
+
+def _apply_print_size(input: Path | None, kw: dict) -> None:
+    """Fold ``--print-size``/``--dpi`` into ``target_size`` for this input."""
+    print_size = kw.pop("print_size", None)
+    dpi = kw.pop("dpi", 300)
+    if not print_size:
+        return
+    if input is None:
+        raise click.UsageError("--print-size needs an input image")
+    if kw.get("scale") is not None or kw.get("target_size") is not None:
+        raise click.UsageError("Use --print-size or --scale/--target-size, not both")
+    from .estimate_job import image_size
+    from .estimates import parse_print_size, target_size_for_print
+
+    try:
+        box_w, box_h = parse_print_size(print_size, dpi)
+        src_w, src_h = image_size(input)
+    except (ValueError, OSError) as exc:
+        raise click.UsageError(str(exc)) from exc
+    kw["target_size"] = target_size_for_print(src_w, src_h, box_w, box_h)
+
+
 def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConfig:
     """Build UpscaleConfig after validating shared fields via JobSettings."""
     from .config_resolver import resolve_job
     from .schema import CropRect, JobSettings, VectorizeSettings
 
     _apply_gpu_preset(kw)
+    _apply_print_size(input, kw)
     crop = _parse_crop(kw.pop("crop", None))
     fmt = kw.pop("fmt", "auto")
     name_pattern = kw.pop("name_pattern")
@@ -466,10 +550,50 @@ def cli(ctx: click.Context) -> None:
 @click.argument("input", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.argument("output", type=click.Path(dir_okay=False, path_type=Path))
 @_common_options
-def upscale_cmd(input: Path, output: Path, **kw) -> None:
+@click.option("--dry-run", is_flag=True, default=False, help="Estimate size, passes, time and resources; write nothing.")
+@click.option("--json", "as_json", is_flag=True, default=False, help="With --dry-run: print the report as JSON.")
+@click.option(
+    "--json-events",
+    "json_events",
+    is_flag=True,
+    default=False,
+    help="Print progress as one JSON object per line on stdout (for scripts and agents).",
+)
+def upscale_cmd(
+    input: Path, output: Path, dry_run: bool, as_json: bool, json_events: bool, **kw
+) -> None:
     """Upscale a single image."""
+    if as_json and not dry_run:
+        raise click.UsageError("--json is only used with --dry-run")
+    if json_events and dry_run:
+        raise click.UsageError("--json-events cannot be combined with --dry-run")
     cfg = _cfg_from_opts(input, output, **kw)
-    execute(cfg)
+    if json_events:
+        _execute_with_events(cfg)
+        return
+    if dry_run:
+        import json as _json
+
+        from .estimate_job import estimate_job, format_report
+
+        try:
+            report = estimate_job(
+                input,
+                scale=cfg.scale if cfg.scale is not None or cfg.target_size or cfg.width else 4.0,
+                target_size=cfg.target_size,
+                width=cfg.width,
+                height=cfg.height,
+                model=cfg.model,
+                device=cfg.resolved_device_str(),
+                half=cfg.half,
+                tile=cfg.tile if isinstance(cfg.tile, int) else None,
+                algorithm=cfg.algorithm,
+            )
+        except ValueError as exc:
+            raise click.UsageError(str(exc)) from exc
+        click.echo(_json.dumps(report, indent=2) if as_json else format_report(report))
+        return
+    _execute_and_learn(cfg)
 
 
 def _list_images(input_dir: Path) -> list[Path]:
@@ -506,7 +630,7 @@ def _run_folder_job(src: Path, output_dir: Path, kw: dict) -> str | None:
         cfg.output = resolved
     click.echo(f"=== {src.name} ===")
     try:
-        execute(cfg)
+        _execute_and_learn(cfg)
     except Exception as exc:  # noqa: BLE001 — one bad file must not abort the batch
         click.echo(f"Failed {src.name}: {exc}", err=True)
         return f"{src.name}: {exc}"

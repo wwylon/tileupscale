@@ -38,6 +38,18 @@ def _clear_job(job_id: str) -> None:
         _mcp_jobs.pop(job_id, None)
 
 
+def _execute_and_learn(cfg: Any) -> Path:
+    """Run ``execute`` and feed the measured speed back into time estimates."""
+    import time
+
+    from .speed_stats import record_cfg_run
+
+    start = time.monotonic()
+    out = execute(cfg)
+    record_cfg_run(cfg, time.monotonic() - start)
+    return out
+
+
 def _cfg(
     input_path: str,
     output_path: str,
@@ -112,12 +124,54 @@ def build_mcp() -> Any:
                 half=half,
                 cancel_event=cancel,
             )
-            out = execute(cfg)
+            out = _execute_and_learn(cfg)
             return {"job_id": job_id, "status": "done", "output": str(out)}
         except Exception as exc:  # noqa: BLE001
             return {"job_id": job_id, "status": "error", "error": str(exc)}
         finally:
             _clear_job(job_id)
+
+    @mcp.tool()
+    def estimate_upscale(
+        input_path: str,
+        scale: float | None = None,
+        target_size: int | None = None,
+        model: str = "RealESRGAN_x4plus",
+        device: str = "auto",
+        half: bool = False,
+        tile: int | None = None,
+        print_size: str | None = None,
+        dpi: int = 300,
+    ) -> dict[str, Any]:
+        """Dry run: output size, pass count, time range and resource check. Nothing is written.
+
+        Give ``scale`` or ``target_size`` (long edge in pixels), or ``print_size``
+        such as ``60x90cm`` with ``dpi``. Defaults to 4x.
+        """
+        from .estimate_job import estimate_job, image_size
+        from .estimates import parse_print_size, target_size_for_print
+
+        try:
+            if print_size:
+                if scale is not None or target_size is not None:
+                    return {"status": "error", "error": "Use print_size or scale/target_size, not both"}
+                src_w, src_h = image_size(input_path)
+                box_w, box_h = parse_print_size(print_size, dpi)
+                target_size = target_size_for_print(src_w, src_h, box_w, box_h)
+            elif scale is None and target_size is None:
+                scale = 4.0
+            report = estimate_job(
+                input_path,
+                scale=scale,
+                target_size=target_size,
+                model=model,
+                device=device,
+                half=half,
+                tile=tile,
+            )
+            return {"status": "ok", **report}
+        except Exception as exc:  # noqa: BLE001
+            return {"status": "error", "error": str(exc)}
 
     @mcp.tool()
     def batch_upscale(
@@ -164,7 +218,7 @@ def build_mcp() -> Any:
                     cancel_event=cancel,
                 )
                 try:
-                    path = execute(cfg)
+                    path = _execute_and_learn(cfg)
                     results.append({"input": str(src), "output": str(path), "ok": True})
                 except Exception as exc:  # noqa: BLE001
                     results.append({"input": str(src), "ok": False, "error": str(exc)})
@@ -266,6 +320,7 @@ def mcp_tool_catalog() -> dict[str, Any]:
     topics = list_topics("en")
     tools = [
         "upscale_image",
+        "estimate_upscale",
         "batch_upscale",
         "compare_models",
         "list_models",

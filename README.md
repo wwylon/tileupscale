@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/tileupscale)](https://pypi.org/project/tileupscale/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Upscale images to 16K+ & BigTIFF on any GPU (or CPU)—zero seams, zero OOM crashes, zero cloud uploads.**
+**Upscale images to 16K+ & BigTIFF locally. A 48-megapixel result (8000x6000) runs on a 6 GB GPU, and tiles blend to within 5/255 of a single pass. No cloud uploads.**
 
 `tileupscale` is a local AI upscaler & MCP server: multi-pass Real-ESRGAN / HAT / SPAN (via [spandrel](https://github.com/chaiNNer-org/spandrel)) with VRAM-safe feather-blended tiles, seamless texture wrap, strip checkpoints, and crop comparison. Preserve alpha, export BigTIFF, and run from the **CLI**, Python, a local **Web UI**, or **MCP**. Nothing leaves your machine except the one-time model download.
 
@@ -21,6 +21,14 @@ Homepage: [tileupscale.dev](https://tileupscale.dev/)
 pip install tileupscale     # CLI, web UI and MCP server; or: pipx install tileupscale
 tileupscale setup           # download the default model, check the GPU
 ```
+
+**First win, pick a surface:**
+
+| CLI | Web UI | MCP (agents) |
+|---|---|---|
+| `tileupscale in.png out.png --scale 4` | `tileupscale serve` → http://127.0.0.1:8787/en/ | `tileupscale mcp` (stdio) |
+
+<!-- mcp-name: io.github.wwylon/tileupscale -->
 
 ```bash
 tileupscale input.png output.png --scale 4 --cpu

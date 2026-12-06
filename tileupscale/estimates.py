@@ -11,10 +11,15 @@ from .schema import PrintSize, ResourceCheck, ResourceRow, ResourceStatus
 VramFit = Literal["ok", "tight", "spill"]
 
 
-# Rough megapixel/sec factors (calibrated later by benchmark).
+# Rough input-megapixel/sec factors, used until a real run on this machine is recorded.
+# Measured on a 6 GB RTX 1000 Ada laptop and its CPU (2026-12-06); deliberately on the slow
+# side so a first estimate errs long, not short. Real runs replace them (speed_stats).
+#   cuda RealESRGAN_x4plus fp32: 2000x1500 -> 8000x6000 took 192 s alone on the GPU = 0.0156
+#   cuda SPAN: only a contended run exists (0.0149), so it is a lower bound
+#   cpu RealESRGAN_x4plus 0.001, cpu SPAN 0.03; mps: not measured, left as before
 SPEED_MP_S = {
-    "cuda": {"RealESRGAN_x4plus": 2.5, "default": 3.0, "4x-spanx4-ch48": 8.0},
-    "cpu": {"default": 0.15},
+    "cuda": {"RealESRGAN_x4plus": 0.0156, "default": 0.0156, "4x-spanx4-ch48": 0.015},
+    "cpu": {"RealESRGAN_x4plus": 0.001, "4x-spanx4-ch48": 0.03, "default": 0.001},
     "mps": {"default": 1.5},
 }
 
@@ -71,6 +76,42 @@ def print_sizes(w: int, h: int, dpis: tuple[int, ...] = (72, 150, 300, 600)) -> 
             )
         )
     return out
+
+
+_UNIT_INCHES = {"in": 1.0, "inch": 1.0, "inches": 1.0, "cm": 1 / 2.54, "mm": 1 / 25.4}
+
+
+def parse_print_size(text: str, dpi: int = 300) -> tuple[int, int]:
+    """Parse ``60x90cm`` / ``8.5x11in`` / ``200x300mm`` into pixels at ``dpi``."""
+    import re
+
+    m = re.fullmatch(
+        r"\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(cm|mm|in|inch|inches)\s*",
+        str(text),
+        re.IGNORECASE,
+    )
+    if not m:
+        raise ValueError("print size must look like 60x90cm, 8.5x11in or 200x300mm")
+    if dpi <= 0:
+        raise ValueError("dpi must be positive")
+    inches = _UNIT_INCHES[m.group(3).lower()]
+    w_px = round(float(m.group(1)) * inches * dpi)
+    h_px = round(float(m.group(2)) * inches * dpi)
+    if w_px <= 0 or h_px <= 0:
+        raise ValueError("print size must be positive")
+    return w_px, h_px
+
+
+def target_size_for_print(src_w: int, src_h: int, box_w: int, box_h: int) -> int:
+    """Long-edge pixel target that fits the image inside the print box.
+
+    Aspect ratio is kept (no stretching). The box is rotated to match the image
+    orientation, so ``60x90cm`` works for landscape and portrait files alike.
+    """
+    if (src_w >= src_h) != (box_w >= box_h):
+        box_w, box_h = box_h, box_w
+    eff = min(box_w / src_w, box_h / src_h)
+    return max(1, round(max(src_w, src_h) * eff))
 
 
 def estimate_file_size_bytes(
@@ -164,7 +205,8 @@ def estimate_time_seconds(
             mb = (model_bytes or 67_000_000) / 1e6
             download_s = max(5.0, mb / 10.0)
     base = compute + load_s + download_s
-    lo_f, hi_f = (0.85, 1.25) if calibrated else (0.7, 1.5)
+    # Uncalibrated speeds come from a table measured on one machine; other GPUs differ a lot.
+    lo_f, hi_f = (0.85, 1.25) if calibrated else (0.5, 2.5)
     return round(base * lo_f, 1), round(base * hi_f, 1)
 
 
