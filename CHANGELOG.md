@@ -6,6 +6,14 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-07
+
+### Changed
+- The Hugging Face Space now runs the web UI with demo limits instead of a small Gradio form; the website links to it.
+
+### Fixed
+- Web UI: after leaving the advanced view (for example to Models) and returning, a finished single-image result was lost and the original was shown labelled "Upscaled".
+
 ## [0.8.0] - 2026-12-07
 
 0.7.9 was prepared but never published; its fixes are included here.

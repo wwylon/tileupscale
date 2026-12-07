@@ -464,7 +464,8 @@
             resultUrl: active.resultUrl || null,
             displayUrl: active.displayUrl || null,
             urlAfter: active.urlAfter || active.displayUrl || null,
-            status: files.some((f) => f.st === "done") ? "done" : data.status || "idle",
+            // "done" without a result would show the original labelled as upscaled.
+            status: active.st === "done" ? "done" : "idle",
             pct: active.st === "done" ? 100 : 0,
           };
           if (base.dw == null) base.dw = Math.round(active.w * (base.scale || 4));

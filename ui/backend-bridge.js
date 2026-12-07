@@ -821,7 +821,8 @@
             resultUrl: active.resultUrl || null,
             displayUrl: active.displayUrl || null,
             urlAfter: active.urlAfter || active.displayUrl || null,
-            status: files.some((f) => f.st === "done") ? "done" : data.status || "idle",
+            // "done" without a result would show the original labelled as upscaled.
+            status: active.st === "done" ? "done" : "idle",
             pct: active.st === "done" ? 100 : 0,
           };
           if (base.dw == null) base.dw = Math.round(active.w * (base.scale || 4));
@@ -1246,6 +1247,27 @@
         const settings = settingsFromAdvanced(comp);
         await runOne(comp, comp.state.file, settings);
         if (comp && comp._uiEpoch !== epoch) return;
+        // Record the result on the strip item too, or it is lost on page return.
+        comp.setState((st) => {
+          const jobId = st.jobId;
+          if (st.status !== "done" || !jobId) return null;
+          const display = API + "/api/jobs/" + jobId + "/display";
+          return {
+            files: (st.files || []).map((x) =>
+              x.id === st.activeId
+                ? {
+                    ...x,
+                    st: "done",
+                    pct: 100,
+                    jobId,
+                    resultUrl: API + "/api/jobs/" + jobId + "/result",
+                    displayUrl: display,
+                    urlAfter: display,
+                  }
+                : x
+            ),
+          };
+        });
         this.refreshInterrupted(comp);
       } catch (e) {
         if (comp && comp._uiEpoch !== epoch) return;
