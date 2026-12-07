@@ -21,6 +21,7 @@ The [tileupscale](https://tileupscale.dev/) web app, running online with limits:
 - Input up to **4 megapixels**, upscaled at full resolution; results up to 8192 px and 8x
 - Switched off (a pop-up explains why): adding models, model comparison, benchmark,
   pause and resume, ZIP download, face restore
+- A first visit opens with a small example already upscaled
 - Runs on ZeroGPU: daily GPU time is limited per visitor
 - Uploads and results are temporary; old jobs are cleared after about 30 minutes
 

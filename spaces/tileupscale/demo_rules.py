@@ -9,6 +9,11 @@ MAX_OUTPUT_EDGE = 8192
 MAX_SCALE = 8
 GPU_SECONDS = 60
 
+# The example shown on a first visit; keep SAMPLE_ID in step with demo.js.
+SAMPLE_ID = "e" * 32
+SAMPLE_URL = "https://tileupscale.dev/img/x8-a-src.webp"
+SAMPLE_EDGE = 96
+
 MODELS = (
     "4x-spanx4-ch48",
     "RealESRGAN_x4plus",

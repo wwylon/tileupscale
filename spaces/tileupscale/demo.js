@@ -235,6 +235,52 @@
     document.body.append(bar);
   }
 
+  const SAMPLE_ID = "e".repeat(32);
+
+  /* On a first visit, save the example the way the app saves its own work. */
+  async function seedExample() {
+    if (localStorage.getItem("upscale.workspace") || localStorage.getItem("demo_seeded")) return;
+    const reply = await realFetch("/demo/sample.png");
+    if (!reply.ok) return;
+    const blob = await reply.blob();
+    const name = "example-sunflower.png";
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open("upscale-db", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("session");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("session", "readwrite");
+      tx.objectStore("session").put([{ id: "example", name, type: "image/png", blob }], "images");
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    const item = { id: "example", name, w: 96, h: 90, st: "done", pct: 100, jobId: SAMPLE_ID };
+    localStorage.setItem(
+      "upscale.workspace",
+      JSON.stringify({ batch: [item], activeId: item.id, jobId: SAMPLE_ID, status: "done", scale: 4 })
+    );
+    localStorage.setItem("demo_seeded", "1"); // not again after "Clear"
+  }
+
+  /* Run the seeding just before the app restores its saved work. */
+  let backend;
+  Object.defineProperty(window, "UpscaleBackend", {
+    configurable: true,
+    get: () => backend,
+    set: (value) => {
+      backend = value;
+      const restore = value && value.restoreSession;
+      if (!restore) return;
+      value.restoreSession = async (comp) => {
+        await seedExample().catch((err) => console.warn("example not loaded", err));
+        return restore(comp);
+      };
+    },
+  });
+
   document.addEventListener("DOMContentLoaded", () => {
     // The app renders into <body>; add our parts after it has done so.
     setTimeout(() => {

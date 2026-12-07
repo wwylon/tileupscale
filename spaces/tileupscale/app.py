@@ -10,11 +10,13 @@ adds what a public host needs:
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import queue
 import tempfile
 import threading
+import urllib.request
 from pathlib import Path
 
 # Must be set before tileupscale.server is imported.
@@ -165,6 +167,41 @@ def run_job(job_id: str) -> str:
     return job.state.value
 
 
+SAMPLE_DIR = S.JOBS_ROOT / rules.SAMPLE_ID
+
+
+def _build_sample() -> None:
+    """Make the example a first-time visitor sees. Runs once at startup, on CPU.
+
+    It is never in the in-memory job list, so job expiry does not remove it.
+    """
+    request = urllib.request.Request(rules.SAMPLE_URL, headers={"User-Agent": "tileupscale-demo"})
+    with urllib.request.urlopen(request, timeout=30) as reply:
+        shown = Image.open(io.BytesIO(reply.read())).convert("RGB")
+    SAMPLE_DIR.mkdir(parents=True, exist_ok=True)
+    source = SAMPLE_DIR / "input.png"
+    # The website image is the small crop enlarged without smoothing; shrink it back.
+    small = shown.resize((rules.SAMPLE_EDGE, rules.SAMPLE_EDGE), Image.Resampling.NEAREST)
+    # Cut the rows that carry the website's captions.
+    small.crop((0, 3, rules.SAMPLE_EDGE, rules.SAMPLE_EDGE - 3)).save(source)
+    cfg = UpscaleConfig(
+        input=source,
+        output=SAMPLE_DIR / "result.png",
+        scale=4.0,
+        model="RealESRGAN_x4plus",
+        device="cpu",
+        quiet=True,
+    )
+    result = execute(cfg, echo=lambda _m: None)
+    S._make_preview(source, SAMPLE_DIR / "preview.png")
+    S._make_preview(result, SAMPLE_DIR / "display.png", max_edge=4096)
+
+
+try:
+    _build_sample()
+except Exception as exc:  # noqa: BLE001 — the demo works without the example
+    print(f"Example not built: {exc}")
+
 app = gr.Server()
 app.api(name="run_job", concurrency_limit=4)(run_job)
 
@@ -202,6 +239,13 @@ async def demo_guard(request: Request, call_next):
 @app.get("/demo/demo.js")
 def demo_js() -> FileResponse:
     return FileResponse(Path(__file__).with_name("demo.js"), media_type="text/javascript")
+
+
+@app.get("/demo/sample.png")
+def sample() -> FileResponse:
+    if not (SAMPLE_DIR / "display.png").is_file():
+        raise HTTPException(404, "No example")
+    return FileResponse(SAMPLE_DIR / "input.png", media_type="image/png")
 
 
 @app.post("/api/jobs")
