@@ -6,6 +6,21 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+0.7.9 was prepared but never published; its fixes are included here.
+
+### Added
+- `tileupscale compare` and the MCP `compare_models` tool now also write `compare_sheet.png` in the output folder: the source crop (nearest-neighbour) next to every model's result, each cell labelled with the model name and run time.
+
+### Changed
+- The MCP server works with both `mcp` 1.x (`FastMCP`) and 2.x (`MCPServer`); the dependency is `mcp>=1.0,<3`.
+- Time estimate: CUDA SPAN speed set from a clean measurement (the old value was a lower bound from a contended run).
+
+### Fixed
+- On a fresh install of 0.7.5 to 0.7.8, `tileupscale mcp` could not start, because `mcp` 2.x removed `mcp.server.fastmcp`. The MCP tests now fail instead of skipping when the server class is missing.
+- `--json-events`: model-download progress and other stray prints no longer mix into the JSON lines on stdout; they go to stderr.
+
 ## [0.7.8] - 2026-12-06
 
 ### Fixed

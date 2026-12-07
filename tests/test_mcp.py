@@ -4,7 +4,12 @@ import asyncio
 
 import pytest
 
-fastmcp = pytest.importorskip("mcp.server.fastmcp")
+pytest.importorskip("mcp")
+# Import for real: a mcp release without FastMCP must fail here, not skip silently.
+try:
+    from mcp.server import MCPServer  # noqa: E402, F401  (mcp 2.x)
+except ImportError:
+    from mcp.server.fastmcp import FastMCP  # noqa: E402, F401  (mcp 1.x)
 
 from tileupscale.mcp_server import build_mcp, mcp_tool_catalog  # noqa: E402
 
@@ -29,4 +34,5 @@ def test_mcp_get_help_tool():
     tools = asyncio.run(mcp.list_tools())
     help_tool = next(t for t in tools if t.name == "get_help")
     assert help_tool.description
-    assert "topic" in help_tool.inputSchema.get("properties", {})
+    schema = getattr(help_tool, "inputSchema", None) or help_tool.input_schema  # 1.x / 2.x names
+    assert "topic" in schema.get("properties", {})

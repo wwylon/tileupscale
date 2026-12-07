@@ -4,7 +4,7 @@
 tileupscale INPUT OUTPUT [options]
 tileupscale batch INPUT_DIR OUTPUT_DIR [options]
 tileupscale watch INPUT_DIR OUTPUT_DIR [--interval 2] [--once] [options]
-tileupscale compare INPUT OUTPUT_DIR --crop x,y,w,h --models m1,m2
+tileupscale compare INPUT OUTPUT_DIR --crop x,y,w,h --models m1,m2   # also writes OUTPUT_DIR/compare_sheet.png
 tileupscale models list|add|verify
 tileupscale serve [--host 127.0.0.1] [--port 8787]
 tileupscale mcp

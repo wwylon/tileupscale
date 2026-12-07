@@ -179,6 +179,59 @@ def compare_variants(
     return results
 
 
+def make_contact_sheet(
+    image: Path,
+    rows: list[dict],
+    out_path: Path,
+    *,
+    crop: CropRect | tuple[int, int, int, int],
+    columns: int = 4,
+) -> Path | None:
+    """Write one labelled sheet: the source crop (nearest-neighbour) plus every
+    successful variant. Returns the path, or None when no variant produced a file.
+
+    All variants share one crop and scale, so cells are the same size and pixel
+    differences line up. Labels carry the variant name and its run time.
+    """
+    from PIL import Image, ImageDraw
+
+    ok = [r for r in rows if r.get("path") and Path(r["path"]).is_file()]
+    if not ok:
+        return None
+    if isinstance(crop, tuple):
+        crop = CropRect(x=crop[0], y=crop[1], w=crop[2], h=crop[3])
+
+    cells: list[tuple[str, Image.Image]] = []
+    first = Image.open(ok[0]["path"]).convert("RGB")
+    cw, ch = first.size
+    with Image.open(image) as src:
+        orig = src.convert("RGB").crop((crop.x, crop.y, crop.x + crop.w, crop.y + crop.h))
+    cells.append(("original (nearest)", orig.resize((cw, ch), Image.NEAREST)))
+    for r in ok:
+        im = first if r is ok[0] else Image.open(r["path"]).convert("RGB")
+        if im.size != (cw, ch):
+            im = im.resize((cw, ch), Image.NEAREST)
+        cells.append((f"{r['label']}  {r['seconds']}s", im))
+
+    cols = max(1, min(columns, len(cells)))
+    n_rows = -(-len(cells) // cols)
+    label_h, gap = 22, 6
+    sheet = Image.new(
+        "RGB",
+        (cols * cw + (cols + 1) * gap, n_rows * (ch + label_h) + (n_rows + 1) * gap),
+        (32, 32, 32),
+    )
+    draw = ImageDraw.Draw(sheet)
+    for i, (label, im) in enumerate(cells):
+        x = gap + (i % cols) * (cw + gap)
+        y = gap + (i // cols) * (ch + label_h + gap)
+        draw.text((x + 2, y + 4), label[: max(8, cw // 7)], fill=(235, 235, 235))
+        sheet.paste(im, (x, y + label_h))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_path)
+    return out_path
+
+
 def compare_models(
     image: Path,
     out_dir: Path,

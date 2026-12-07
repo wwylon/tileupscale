@@ -98,7 +98,9 @@ def test_cli_print_size_bad_value(png, tmp_path):
 
 
 def test_mcp_estimate_tool(png):
-    pytest.importorskip("mcp.server.fastmcp")
+    pytest.importorskip("mcp")
+    from mcp.server.fastmcp import FastMCP  # noqa: F401  (fail loudly if mcp dropped it)
+
     from tileupscale.mcp_server import build_mcp, mcp_tool_catalog
 
     mcp = build_mcp()

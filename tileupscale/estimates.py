@@ -15,10 +15,12 @@ VramFit = Literal["ok", "tight", "spill"]
 # Measured on a 6 GB RTX 1000 Ada laptop and its CPU (2026-12-06); deliberately on the slow
 # side so a first estimate errs long, not short. Real runs replace them (speed_stats).
 #   cuda RealESRGAN_x4plus fp32: 2000x1500 -> 8000x6000 took 192 s alone on the GPU = 0.0156
-#   cuda SPAN: only a contended run exists (0.0149), so it is a lower bound
-#   cpu RealESRGAN_x4plus 0.001, cpu SPAN 0.03; mps: not measured, left as before
+#   cuda SPAN: clean run 0.084 MP/s on a 0.59 MP input. RealESRGAN ran 0.023 on the same
+#   input but 0.0156 on the 3 MP job, so larger inputs run ~30% slower; SPAN is set to 0.06.
+#   Half precision measured ~1.6x (RealESRGAN) but is not applied: estimates err long.
+#   cpu RealESRGAN_x4plus 0.001 (clean run 0.0015), cpu SPAN 0.03; mps: not measured
 SPEED_MP_S = {
-    "cuda": {"RealESRGAN_x4plus": 0.0156, "default": 0.0156, "4x-spanx4-ch48": 0.015},
+    "cuda": {"RealESRGAN_x4plus": 0.0156, "default": 0.0156, "4x-spanx4-ch48": 0.06},
     "cpu": {"RealESRGAN_x4plus": 0.001, "4x-spanx4-ch48": 0.03, "default": 0.001},
     "mps": {"default": 1.5},
 }

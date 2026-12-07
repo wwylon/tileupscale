@@ -58,3 +58,19 @@ def test_json_events_rejects_dry_run(png, tmp_path):
     res = CliRunner().invoke(cli, [str(png), str(tmp_path / "o.png"), "--json-events", "--dry-run"])
     assert res.exit_code != 0
     assert "cannot be combined" in res.output
+
+
+def test_json_events_keeps_stray_prints_off_stdout(png, tmp_path, monkeypatch):
+    def noisy(cfg, *, on_progress=None, **_kw):
+        print("Downloading RealESRGAN_x4plus ...")  # models.py prints like this
+        print("  50%", end="", flush=True)
+        Image.new("RGB", (8, 8)).save(cfg.output)
+        return cfg.output
+
+    monkeypatch.setattr(cli_mod, "execute", noisy)
+    res = CliRunner().invoke(
+        cli, [str(png), str(tmp_path / "o.png"), "--scale", "4", "--cpu", "--json-events"]
+    )
+    assert res.exit_code == 0, res.stderr
+    assert [e["type"] for e in _lines(res.stdout)] == ["started", "completed"]
+    assert "Downloading" in res.stderr

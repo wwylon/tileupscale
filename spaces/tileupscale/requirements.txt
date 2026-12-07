@@ -1,4 +1,4 @@
-tileupscale[classical]>=0.7.8
+tileupscale[classical]>=0.8.0
 gradio>=4.0
 torch
 torchvision

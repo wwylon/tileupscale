@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .compare import compare_models as run_model_compare
+from .compare import make_contact_sheet
 from .config import UpscaleConfig
 from .engine import execute
 from .help_content import get_help as load_help
@@ -16,10 +17,13 @@ from .models import DEFAULT_WEIGHTS_DIR, add_external_model, all_models, model_s
 from .schema import CropRect
 from .system import gather_system_info
 
-try:
-    from mcp.server.fastmcp import FastMCP
-except ImportError:  # pragma: no cover — optional extra
-    FastMCP = None  # type: ignore[misc, assignment]
+try:  # mcp 2.x renamed FastMCP to MCPServer and removed the old module
+    from mcp.server import MCPServer as FastMCP
+except ImportError:
+    try:  # mcp 1.x
+        from mcp.server.fastmcp import FastMCP
+    except ImportError:  # pragma: no cover — optional extra
+        FastMCP = None  # type: ignore[misc, assignment]
 
 _mcp_jobs_lock = threading.Lock()
 _mcp_jobs: dict[str, threading.Event] = {}
@@ -251,7 +255,14 @@ def build_mcp() -> Any:
             device=device,
             half=half,
         )
-        return {"status": "done", "results": rows}
+        sheet = make_contact_sheet(
+            Path(input_path), rows, Path(output_dir) / "compare_sheet.png", crop=rect
+        )
+        return {
+            "status": "done",
+            "results": rows,
+            "contact_sheet": str(sheet) if sheet else None,
+        }
 
     @mcp.tool()
     def list_models(weights_dir: str | None = None) -> dict[str, Any]:

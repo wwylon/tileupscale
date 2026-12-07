@@ -361,13 +361,17 @@ def _execute_and_learn(cfg: UpscaleConfig) -> Path:
 
 def _execute_with_events(cfg: UpscaleConfig) -> None:
     """Run one job and print JSON-lines events: started, engine progress, completed/error."""
+    import contextlib
     import json as _json
+    import sys
     import time
 
     from .speed_stats import record_cfg_run
 
+    events_out = sys.stdout
+
     def emit(event: dict) -> None:
-        click.echo(_json.dumps(event, default=str, ensure_ascii=False))
+        click.echo(_json.dumps(event, default=str, ensure_ascii=False), file=events_out)
 
     cfg.quiet = True  # keep stdout for events only
     emit(
@@ -382,7 +386,10 @@ def _execute_with_events(cfg: UpscaleConfig) -> None:
     )
     start = time.monotonic()
     try:
-        out = execute(cfg, on_progress=emit)
+        # Stray prints (model download progress, library notices) go to stderr so stdout
+        # stays one JSON object per line.
+        with contextlib.redirect_stdout(sys.stderr):
+            out = execute(cfg, on_progress=emit)
     except Exception as exc:  # noqa: BLE001
         emit({"type": "error", "error": type(exc).__name__, "message": str(exc)})
         raise SystemExit(1) from exc
@@ -733,7 +740,7 @@ def compare_cmd(
     half: bool,
 ) -> None:
     """Compare models on a crop region."""
-    from .compare import compare_models
+    from .compare import compare_models, make_contact_sheet
     from .schema import CropRect
 
     parts = [int(x) for x in crop.split(",")]
@@ -745,6 +752,9 @@ def compare_cmd(
     for r in results:
         status = r["error"] or r["path"]
         click.echo(f"{r['model']}: {r['seconds']}s → {status}")
+    sheet = make_contact_sheet(input, results, output_dir / "compare_sheet.png", crop=rect)
+    if sheet:
+        click.echo(f"Contact sheet: {sheet}")
 
 
 @cli.command("setup")
