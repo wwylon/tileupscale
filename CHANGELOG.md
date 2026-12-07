@@ -6,6 +6,11 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-07
+
+### Fixed
+- Web UI viewer: zoomed in, the upscaled side now uses the full result (not the reduced preview) and sharp pixels, matching the original side.
+
 ## [0.8.1] - 2026-12-07
 
 ### Changed

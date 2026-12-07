@@ -100,7 +100,8 @@ class Component extends DCLogic {
     const xf='transform:translate('+px+'px,'+py+'px) scale('+z+');transform-origin:center center;';
     const cssUrl=(u)=>{if(!u)return'none';const x=String(u).replace(/\\/g,'\\\\').replace(/"/g,'\\"');return 'url("'+x+'")';};
     const layB='position:absolute;inset:0;background:'+cssUrl(s.url)+' center/contain no-repeat;pointer-events:none;'+xf;
-    const layA='position:absolute;inset:0;background:'+cssUrl(afterSrc)+' center/contain no-repeat;pointer-events:none;'+xf;
+    const rc=this.stageRef.current?this.stageRef.current.getBoundingClientRect():null;const view=done&&window.UpscaleBackend&&window.UpscaleBackend.viewLayer?window.UpscaleBackend.viewLayer(this,afterSrc,s.resultUrl,z,rc?rc.width:800,rc?rc.height:500):{url:afterSrc,rendering:'auto'};
+    const layA='position:absolute;inset:0;background:'+cssUrl(view.url)+' center/contain no-repeat;pointer-events:none;'+xf;
     return {
       fileRef:this.fileRef, stageRef:this.stageRef, noFile:!s.url, hasFile:!!s.url, isDone:done, isRunning:running, pct:s.pct, stage:s.stage||i18n.t('simple.working_on_it'), name:s.name, srcDims:s.w?s.w.toLocaleString('en')+'×'+s.h.toLocaleString('en'):'',
       zoomLabel:z!==1?' · '+Math.round(z*10)/10+'×':'',
@@ -109,7 +110,7 @@ class Component extends DCLogic {
       onOver:e=>e.preventDefault(), onDrop:e=>{e.preventDefault();if(running){alert(i18n.t('alert.stop_to_change'));return;}this.load(e.dataTransfer.files[0]);},
       clear:()=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}clearInterval(this.t);this._jobId=null;try{if(this._jobEs){this._jobEs.close();this._jobEs=null;}}catch(e){}if(window.UpscaleBackend&&window.UpscaleBackend.clearWorkspace)window.UpscaleBackend.clearWorkspace(this);this.setState({file:null,url:null,resultUrl:null,displayUrl:null,urlAfter:null,jobId:null,w:0,h:0,status:'idle',pct:0,zoom:1,px:0,py:0,stage:''});},
       cancel:()=>{if(window.UpscaleBackend)window.UpscaleBackend.cancel(this);},
-      afterStyle:layA+'image-rendering:auto', beforeStyle:layB+'image-rendering:pixelated', split:s.split, clipRight:100-s.split,
+      afterStyle:layA+'image-rendering:'+view.rendering, beforeStyle:layB+'image-rendering:pixelated', split:s.split, clipRight:100-s.split,
       cursor:done?(s.tool==='pan'||false?'grab':'ew-resize'):'default',
       onWheel:(e)=>{e.preventDefault();e.stopPropagation();const r=this.stageRef.current.getBoundingClientRect();const mx=e.clientX-r.left-r.width/2,my=e.clientY-r.top-r.height/2;const nz=Math.max(1,Math.min(32,(s.zoom||1)*(e.deltaY<0?1.25:0.8)));const k=nz/(s.zoom||1);this.setState({zoom:nz,px:nz===1?0:mx-(mx-(s.px||0))*k,py:nz===1?0:my-(my-(s.py||0))*k});},
       down:e=>{if(running)return;if(e.shiftKey||e.button===1){e.currentTarget.setPointerCapture(e.pointerId);this.drag='pan';this.last=[e.clientX,e.clientY];return;}if(!done)return;e.currentTarget.setPointerCapture(e.pointerId);this.drag='split';this.setSplit(e);},

@@ -1236,7 +1236,43 @@
     return !!(e && (e.cancelled || /cancel/i.test(String(e.message || e))));
   }
 
+  /* Natural sizes of viewer images; null while loading or if the browser cannot show it. */
+  const viewSizes = new Map();
+  const MAX_VIEW_PIXELS = 100e6;
+
+  function viewSize(comp, url) {
+    if (!viewSizes.has(url)) {
+      viewSizes.set(url, null);
+      const im = new Image();
+      im.onload = () => {
+        viewSizes.set(url, { w: im.naturalWidth, h: im.naturalHeight });
+        comp.setState({});
+      };
+      im.src = url;
+    }
+    return viewSizes.get(url);
+  }
+
   window.UpscaleBackend = {
+    /**
+     * Image and CSS sampling for the "after" layer. Zoomed in, show the full result
+     * instead of the reduced preview, and keep its pixels sharp like the original's.
+     */
+    viewLayer(comp, previewUrl, resultUrl, zoom, stageW, stageH) {
+      let url = previewUrl;
+      let size = null;
+      if (zoom > 1 && resultUrl) {
+        const full = viewSize(comp, resultUrl);
+        if (full && full.w * full.h <= MAX_VIEW_PIXELS) {
+          url = resultUrl;
+          size = full;
+        }
+      }
+      if (!size && url) size = viewSize(comp, url);
+      const sharp = !!size && Math.min(stageW / size.w, stageH / size.h) * zoom > 1;
+      return { url, rendering: sharp ? "pixelated" : "auto" };
+    },
+
     async runJob(comp, opts) {
       const epoch = comp ? (comp._uiEpoch = (comp._uiEpoch || 0) + 1) : 0;
       try {

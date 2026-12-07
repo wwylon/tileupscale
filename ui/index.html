@@ -512,6 +512,7 @@ class Component extends DCLogic {
     // Bust CSS/browser cache when switching batch items that share path shapes.
     const afterSrc=afterRaw&&s.jobId&&String(afterRaw).indexOf('/api/jobs/')===0?(afterRaw+(afterRaw.indexOf('?')>=0?'&':'?')+'i='+encodeURIComponent(s.jobId)):afterRaw;
     const z=s.zoom;
+    const view=done&&window.UpscaleBackend&&window.UpscaleBackend.viewLayer?window.UpscaleBackend.viewLayer(this,afterSrc,s.resultUrl,z,sw,sh):{url:afterSrc,rendering:'auto'};
     // Test-crop result is a standalone crop image — pan/zoom both layers with the
     // same center/contain + transform so before/after stay in sync.
     const cropDone=!!(s.test&&done&&s.w&&(s.displayUrl||s.resultUrl||s.urlAfter));
@@ -521,7 +522,7 @@ class Component extends DCLogic {
     // normal background so PNG alpha composites over it — do not stuff
     // position/size into background-image (invalid CSS → image invisible).
     const imgBase='width:100%;height:100%;background:'+cssUrl(beforeSrc)+' center/contain no-repeat;user-select:none;pointer-events:none;';
-    const imgAfter='width:100%;height:100%;background:'+cssUrl(afterSrc)+' center/contain no-repeat;user-select:none;pointer-events:none;';
+    const imgAfter='width:100%;height:100%;background:'+cssUrl(view.url)+' center/contain no-repeat;user-select:none;pointer-events:none;';
     return {
       deviceLabel:s.deviceLabel||(s.device==='cpu'?'CPU':s.device==='cuda'?'CUDA':i18n.t('device.auto')), modelLabel:i18n.t('models.count',{n:this.MODELS.length}), attn:ALL.some(x=>this.mstat(x[0])!=='ok')||!!s.onnxHint, attnLabel:s.onnxHint?i18n.t('models.onnx'):i18n.t('models.need_attention',{n:ALL.filter(x=>this.mstat(x[0])!=='ok').length}),
       modelNote:custom?'':({err:i18n.t('models.note_failed',{err:(this.ERR[s.model]||i18n.t('models.hash_error'))}),dl:i18n.t('models.note_download',{mb:(({'HAT-Real_GAN_sharper':160,'4x-spanx4-ch48':9,'4xNomosUni_span_multijpg':9})[s.model]||67)})})[this.mstat(s.model)]||'',
@@ -571,7 +572,7 @@ class Component extends DCLogic {
       onDrop:e=>{e.preventDefault();this.setState({drag:false});this.loadFiles(e.dataTransfer.files);},
       dropStyle:'flex:1;min-height:420px;margin:24px;border:2px dashed '+(s.drag?'var(--color-accent)':'var(--color-text)')+';background:'+(s.drag?'var(--color-accent-100)':'transparent')+';display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:20px;padding:40px;cursor:pointer',
       imgUrl:s.url||"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", isDone:done, pct:s.pct, stage:s.paused?i18n.t('run.paused_stage',{stage:s.stage}):s.stage, showSeamScore:!!(done&&s.qualityMetrics&&s.qualityMetrics.seam_score!=null), seamLabel:(done&&s.qualityMetrics&&s.qualityMetrics.seam_score!=null)?i18n.t('canvas.seam_score',{score:Number(s.qualityMetrics.seam_score).toFixed(3)}):'',
-      afterStyle:imgAfter+'transform:translate('+s.px+'px,'+s.py+'px) scale('+z+');image-rendering:auto',
+      afterStyle:imgAfter+'transform:translate('+s.px+'px,'+s.py+'px) scale('+z+');image-rendering:'+view.rendering,
       beforeStyle:imgBase+'transform:translate('+s.px+'px,'+s.py+'px) scale('+z+');image-rendering:pixelated',
       beforeClip:'position:absolute;inset:0;overflow:hidden;clip-path:inset(0 '+(100-s.split)+'% 0 0)',
       handleStyle:'position:absolute;top:0;bottom:0;width:2px;background:var(--color-accent);left:'+s.split+'%',
