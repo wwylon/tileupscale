@@ -22,6 +22,7 @@ def test_healthy_machine_has_no_advice():
     r = doctor_report(_info(), ["RealESRGAN_x4plus"])
     assert r["healthy"] and r["advice"] == []
     assert r["recommended_tile"] == 512 and r["gpu_preset"] == "8gb"
+    assert r["system"]["vram_total_mb"] == 8192 and r["system"]["backend"] == "torch"
 
 
 def test_cpu_only_low_disk_no_models():

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tileupscale"
-version = "0.8.4"
+version = "0.8.5"
 description = "Local AI image upscaler & MCP server: multi-pass Real-ESRGAN/HAT/SPAN to 16K+ BigTIFF with VRAM-safe tiled blending, seamless texture mode, and crop comparison."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -27,7 +27,7 @@ dependencies = [
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
     "python-multipart>=0.0.9",
-    "mcp>=1.0,<3",  # 1.x FastMCP and 2.x MCPServer both supported
+    "mcp>=1.8,<3",  # 1.x FastMCP and 2.x MCPServer both supported
 ]
 
 classifiers = [

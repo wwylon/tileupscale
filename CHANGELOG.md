@@ -6,6 +6,11 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-09
+
+### Changed
+- MCP: every tool now has a full description (when to use it instead of another tool, what it writes, what it returns), described parameters, and read-only/destructive/idempotent hints, so agents pick and call the tools correctly. Needs `mcp` 1.8 or newer.
+
 ## [0.8.4] - 2026-12-09
 
 ### Added

@@ -169,6 +169,7 @@ def doctor_report(
         "recommended_tile": info.auto_tile,
         "gpu_preset": preset.id,
         "models_dir": info.models_dir,
+        "system": info.model_dump(),
         "installed_models": models,
         "checks": checks,
         "advice": advice,
