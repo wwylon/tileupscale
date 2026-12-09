@@ -4833,7 +4833,7 @@ wheels = [
 
 [[package]]
 name = "tileupscale"
-version = "0.8.3"
+version = "0.8.4"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
@@ -4885,7 +4885,6 @@ all = [
     { name = "pywebview" },
     { name = "resvg-py" },
     { name = "ruff" },
-    { name = "spandrel" },
     { name = "tifffile", version = "2025.5.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "tifffile", version = "2026.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "tifffile", version = "2026.10.15", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -4904,9 +4903,6 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
-]
-face = [
-    { name = "spandrel" },
 ]
 slim = [
     { name = "click" },
@@ -4963,11 +4959,10 @@ requires-dist = [
     { name = "resvg-py", marker = "extra == 'vectorize'", specifier = ">=0.2" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.4" },
     { name = "spandrel" },
-    { name = "spandrel", marker = "extra == 'face'" },
     { name = "tifffile" },
     { name = "tifffile", marker = "extra == 'slim'" },
     { name = "tileupscale", extras = ["server", "desktop"], marker = "extra == 'slim'" },
-    { name = "tileupscale", extras = ["ui", "server", "mcp", "desktop", "slim", "dev", "classical", "vectorize", "face"], marker = "extra == 'all'" },
+    { name = "tileupscale", extras = ["ui", "server", "mcp", "desktop", "slim", "dev", "classical", "vectorize"], marker = "extra == 'all'" },
     { name = "torch", specifier = ">=2.0" },
     { name = "torchvision" },
     { name = "tqdm" },
@@ -4975,7 +4970,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.27" },
     { name = "vtracer", marker = "extra == 'vectorize'", specifier = ">=0.6" },
 ]
-provides-extras = ["ui", "server", "mcp", "desktop", "slim", "dev", "classical", "vectorize", "face", "all"]
+provides-extras = ["ui", "server", "mcp", "desktop", "slim", "dev", "classical", "vectorize", "all"]
 
 [[package]]
 name = "tomli"

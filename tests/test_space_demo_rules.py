@@ -50,7 +50,6 @@ def test_settings_drop_paths_and_force_device():
         {"model": "4x-UltraSharp"},
         {"algorithm": "vectorize_scale"},
         {"blend_model": "RealESRGAN_x4plus"},
-        {"filters": {"face_restore": 0.5}},
         {"format": "psd"},
     ],
 )

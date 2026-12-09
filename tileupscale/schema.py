@@ -89,8 +89,6 @@ class FilterSettings(BaseModel):
     color_contrast: float = Field(default=0.0, ge=0.0, le=1.0)
     halo_reduce: float = Field(default=0.0, ge=0.0, le=1.0)
     seamless: bool = False
-    # Face restore reserved; engine ignores until a restorer model is wired.
-    face_restore: float = Field(default=0.0, ge=0.0, le=1.0)
 
 
 class VectorizeSettings(BaseModel):

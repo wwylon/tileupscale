@@ -27,6 +27,9 @@ def test_mcp_lists_tools():
     assert "get_help" in names
     assert "list_models" in names
     assert "compare_models" in names
+    for new in ("inspect_image", "start_upscale", "job_status", "list_jobs", "cancel_job", "doctor"):
+        assert new in names
+    assert names == set(mcp_tool_catalog()["tools"])
 
 
 def test_mcp_get_help_tool():

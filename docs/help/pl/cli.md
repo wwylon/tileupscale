@@ -10,4 +10,4 @@ Typowe komendy:
 - Web UI: `tileupscale serve`
 - Agenci: `tileupscale mcp`
 
-Przydatne flagi: `--face-restore`, `--bit-depth 16`, `--export-tiles dzi`, `--seamless`, `--gpu 6gb`.
+Przydatne flagi: `--bit-depth 16`, `--export-tiles dzi`, `--seamless`, `--gpu 6gb`.

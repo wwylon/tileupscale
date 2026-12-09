@@ -6,6 +6,17 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-09
+
+### Added
+- MCP: `start_upscale`, `job_status` and `list_jobs` run an upscale in the background; `cancel_job` now stops queued and running jobs (before, it could not be called while a blocking tool ran).
+- MCP: `inspect_image` reports size, print sizes at 72–600 DPI and a suggested model without running anything; `doctor` reports device, memory, disk and models with advice.
+- `tileupscale doctor [--json]` prints the same health check.
+- An agent skill file (`skills/tileupscale/SKILL.md`) and client set-up snippets in the README.
+
+### Removed
+- The face restore option (`--face-restore`, the `face_restore` setting and the `tileupscale[face]` extra). It never did anything; jobs and API calls that still send it are accepted and ignore it.
+
 ## [0.8.3] - 2026-12-09
 
 ### Security

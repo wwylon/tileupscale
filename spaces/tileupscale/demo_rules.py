@@ -125,12 +125,6 @@ _TEXT = {
         '在线演示不支持混合两个模型。',
         'مزج نموذجين غير متاح في النسخة التجريبية.',
     ),
-    'face': (
-        'Face restore is not in the online demo.',
-        'Poprawianie twarzy nie jest dostępne w wersji online.',
-        '在线演示不提供人脸修复。',
-        'استعادة الوجوه غير متاحة في النسخة التجريبية.',
-    ),
     'input': (
         'The online demo accepts up to {limit} megapixels; this image is {width}x{height}.',
         'Wersja online przyjmuje obrazy do {limit} megapikseli; ten ma {width}x{height}.',
@@ -219,8 +213,6 @@ def clean_settings(raw: dict) -> dict:
         raise Refused("blend")
 
     filters = dict(raw.get("filters") or {})
-    if filters.get("face_restore"):
-        raise Refused("face")
     if filters:
         clean["filters"] = filters
 

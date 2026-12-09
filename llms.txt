@@ -9,6 +9,7 @@
 - [HTTP and MCP API](https://github.com/wwylon/tileupscale/blob/main/docs/api.md)
 - [Development](https://github.com/wwylon/tileupscale/blob/main/docs/develop.md)
 - [Agent notes](https://github.com/wwylon/tileupscale/blob/main/AGENTS.md)
+- [Agent skill (how to use the MCP tools)](https://github.com/wwylon/tileupscale/blob/main/skills/tileupscale/SKILL.md)
 
 ## Key facts
 

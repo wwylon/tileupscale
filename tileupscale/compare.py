@@ -33,7 +33,6 @@ def _filters_for_key(
     amounts = amounts or {}
     kwargs: dict[str, Any] = {v: 0.0 for v in FILTER_UI_TO_SCHEMA.values()}
     kwargs["seamless"] = False
-    kwargs["face_restore"] = 0.0
     if key and key != "none" and key in FILTER_UI_TO_SCHEMA:
         field = FILTER_UI_TO_SCHEMA[key]
         amt = float(amounts.get(key, 0.35))

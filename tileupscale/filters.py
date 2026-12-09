@@ -31,10 +31,6 @@ def apply_post_filters(img: np.ndarray, settings: FilterSettings) -> np.ndarray:
         out = _color_contrast(out, settings.color_contrast)
     if settings.grain > 0:
         out = _film_grain(out, settings.grain)
-    if settings.face_restore > 0:
-        from .face_restore import restore_faces
-
-        out = restore_faces(out, settings.face_restore)
     return out
 
 
@@ -55,8 +51,6 @@ def estimate_time_factor(settings: FilterSettings) -> float:
         f += 0.02 * settings.color_contrast
     if settings.halo_reduce > 0:
         f += 0.04 * settings.halo_reduce
-    if settings.face_restore > 0:
-        f += 0.25 * settings.face_restore
     return f
 
 
@@ -74,7 +68,6 @@ def any_post_filters(settings: FilterSettings) -> bool:
         or settings.grain > 0
         or settings.color_contrast > 0
         or settings.halo_reduce > 0
-        or settings.face_restore > 0
     )
 
 

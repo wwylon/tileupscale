@@ -8,6 +8,7 @@ tileupscale compare INPUT OUTPUT_DIR --crop x,y,w,h --models m1,m2   # also writ
 tileupscale models list|add|verify
 tileupscale serve [--host 127.0.0.1] [--port 8787]
 tileupscale mcp
+tileupscale doctor [--json] [--cpu]       # device, memory, disk, models, advice
 ```
 
 ## Common options
@@ -31,7 +32,6 @@ tileupscale mcp
 | `--name-pattern` | none (single) / pattern (batch) | Single `upscale` writes exactly to OUTPUT; batch defaults to `{stem}_{scale}x_{model}.{ext}` |
 | `--on-exists` | number | number, overwrite, skip |
 | `--pre-denoise`, `--jpeg-clean`, `--edge`, `--grain` | 0 | Filters 0–1 |
-| `--face-restore` | 0 | GFPGAN strength 0–1 (`tileupscale[face]` / torch+spandrel) |
 | `--seamless` | off | Texture wrap |
 | `--bit-depth` | 8 | `8` \| `16` \| `auto` (16 → uint16 TIFF) |
 | `--export-tiles` | — | `dzi` writes a Deep Zoom pyramid next to the output |

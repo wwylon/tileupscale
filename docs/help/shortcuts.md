@@ -9,7 +9,6 @@
 | Target 4K long edge | `--target-size 3840` or preset `4k` |
 | 16-bit TIFF out | `--bit-depth 16` |
 | Deep Zoom sidecar | `--export-tiles dzi` |
-| Face restore | `--face-restore 0.5` |
 | Model hint | `tileupscale suggest in.png` |
 | Timing sample | `tileupscale benchmark in.png --device cpu` |
 | Web UI | `tileupscale serve` |

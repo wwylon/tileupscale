@@ -15,7 +15,7 @@ One engine, four front ends (CLI, web API, MCP, Hugging Face Space).
 | Core | `engine.py`, `job_prep.py`, `pipeline.py`, `tiling.py`, `geometry.py`, `run_context.py` |
 | Inference | `models.py`, `backends/` (Torch, ONNX Runtime), `infer_util.py`, `weight_blend.py` |
 | Non-neural | `algorithms/` (built-in resizers and plugins) |
-| Images | `io_utils.py`, `alpha_policy.py`, `filters.py`, `face_restore.py`, `dzi.py` |
+| Images | `io_utils.py`, `alpha_policy.py`, `filters.py`, `dzi.py` |
 | Resume and temp files | `checkpoint.py`, `memmap_util.py`, `temp_gc.py` |
 | Job service | `server.py` (queue, worker), `events.py` (progress log), `api/uploads.py` |
 

@@ -63,8 +63,6 @@ def settings_to_cli(cfg: UpscaleConfig) -> str:
         parts += ["--color-contrast", str(f.color_contrast)]
     if f.halo_reduce:
         parts += ["--halo-reduce", str(f.halo_reduce)]
-    if f.face_restore:
-        parts += ["--face-restore", str(f.face_restore)]
     if getattr(cfg, "bit_depth", 8) not in (8, "8", None):
         parts += ["--bit-depth", str(cfg.bit_depth)]
     if getattr(cfg, "export_tiles", None):
@@ -280,12 +278,6 @@ def _common_options(fn):
         click.option("--grain", type=click.FloatRange(0.0, 1.0), default=0.0),
         click.option("--color-contrast", type=click.FloatRange(0.0, 1.0), default=0.0),
         click.option("--halo-reduce", type=click.FloatRange(0.0, 1.0), default=0.0),
-        click.option(
-            "--face-restore",
-            type=click.FloatRange(0.0, 1.0),
-            default=0.0,
-            help="GFPGAN face restore strength (0=off; needs torch/spandrel)",
-        ),
         click.option("--seamless", is_flag=True, default=False),
         click.option(
             "--bit-depth",
@@ -440,7 +432,6 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
         grain=kw.pop("grain"),
         color_contrast=kw.pop("color_contrast"),
         halo_reduce=kw.pop("halo_reduce"),
-        face_restore=kw.pop("face_restore", 0.0),
         seamless=kw.pop("seamless"),
     )
     bit_depth_raw = kw.pop("bit_depth", "8")
@@ -832,6 +823,25 @@ def suggest_cmd(input: Path, fast: bool) -> None:
     from .suggest import suggest_model
 
     click.echo(json.dumps(suggest_model(input, fast=fast), indent=2))
+
+
+@cli.command("doctor")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output")
+@click.option("--cpu", is_flag=True, default=False, help="Check the CPU path")
+def doctor_cmd(as_json: bool, cpu: bool) -> None:
+    """Check this machine: device, memory, disk, models; print advice."""
+    import json
+
+    from .system import run_doctor
+
+    rep = run_doctor(device="cpu" if cpu else "auto")
+    if as_json:
+        click.echo(json.dumps(rep, indent=2))
+        return
+    for c in rep["checks"]:
+        click.echo(f"[{'ok' if c['level'] == 'ok' else '!!'}] {c['name']}: {c['detail']}")
+    click.echo(f"Suggested tile size: {rep['recommended_tile']}  (GPU preset: {rep['gpu_preset']})")
+    click.echo("All good." if rep["healthy"] else "See the lines marked !! above.")
 
 
 @cli.group("presets")

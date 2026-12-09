@@ -1,6 +1,6 @@
 # Agents / MCP
 
-Use `tileupscale mcp` for a **stdio** MCP server aimed at agents. Tools cover a focused subset: single/batch upscale, compare, list/add models, system info, help, and cancel.
+Use `tileupscale mcp` for a **stdio** MCP server aimed at agents. Tools cover a focused subset: inspect an image, estimate, start a background upscale and poll it (`start_upscale`, `job_status`, `cancel_job`), blocking single/batch upscale, compare, list/add models, system info, `doctor`, and help.
 
 `GET /mcp` on the FastAPI server returns a JSON **catalog** of those tools for discovery. It is not a streamable HTTP MCP endpoint.
 

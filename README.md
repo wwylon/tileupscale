@@ -100,6 +100,16 @@ From a clone: `pip install -e .` or `pip install "git+https://github.com/wwylon/
 - Formats: PNG, JPEG, WebP, TIFF/BigTIFF, BMP, TGA, PSD/PSB, JPEG 2000; `--seamless` for tileable textures
 - CLI (`batch` / `watch`), local web UI (`tileupscale serve`), MCP; no telemetry
 
+## Use with AI agents
+
+`tileupscale mcp` is a stdio MCP server. Register it with your client, for example Claude Desktop or Cursor (`mcpServers` in the client's JSON config):
+
+```json
+{ "mcpServers": { "tileupscale": { "command": "tileupscale", "args": ["mcp"] } } }
+```
+
+Without installing first: `"command": "uvx", "args": ["tileupscale", "mcp"]`. In Claude Code: `claude mcp add tileupscale -- tileupscale mcp`. An [agent skill](https://github.com/wwylon/tileupscale/blob/main/skills/tileupscale/SKILL.md) tells a model how to use the tools (inspect, estimate, start a background job, poll).
+
 ## Library
 
 ```python

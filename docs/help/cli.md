@@ -10,4 +10,4 @@ Common commands:
 - Web UI: `tileupscale serve`
 - Agents: `tileupscale mcp`
 
-Useful flags: `--face-restore`, `--bit-depth 16`, `--export-tiles dzi`, `--seamless`, `--gpu 6gb`.
+Useful flags: `--bit-depth 16`, `--export-tiles dzi`, `--seamless`, `--gpu 6gb`.

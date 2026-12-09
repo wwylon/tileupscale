@@ -7,7 +7,7 @@
 
 #define MyAppName "Upscale"
 ; AppVersion is hardcoded — keep it equal to [project].version in pyproject.toml.
-#define MyAppVersion "0.8.3"
+#define MyAppVersion "0.8.4"
 #define MyAppPublisher "Upscale"
 #define MyAppExeName "Upscale.exe"
 

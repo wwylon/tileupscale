@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +12,7 @@ from .config import UpscaleConfig
 from .engine import execute
 from .help_content import get_help as load_help
 from .help_content import list_topics
+from .mcp_jobs import JobStore, McpJob
 from .models import DEFAULT_WEIGHTS_DIR, add_external_model, all_models, model_status
 from .schema import CropRect
 from .system import gather_system_info
@@ -25,21 +25,25 @@ except ImportError:
     except ImportError:  # pragma: no cover — optional extra
         FastMCP = None  # type: ignore[misc, assignment]
 
-_mcp_jobs_lock = threading.Lock()
-_mcp_jobs: dict[str, threading.Event] = {}
+JOBS = JobStore()
 
 
 def _register_job() -> tuple[str, threading.Event]:
-    job_id = uuid.uuid4().hex
-    ev = threading.Event()
-    with _mcp_jobs_lock:
-        _mcp_jobs[job_id] = ev
-    return job_id, ev
+    return JOBS.track()
 
 
 def _clear_job(job_id: str) -> None:
-    with _mcp_jobs_lock:
-        _mcp_jobs.pop(job_id, None)
+    JOBS.untrack(job_id)
+
+
+def _target_from_print(input_path: str, print_size: str, dpi: int) -> int:
+    """Long-edge pixels that fit the image into ``print_size`` (such as 60x90cm) at ``dpi``."""
+    from .estimate_job import image_size
+    from .estimates import parse_print_size, target_size_for_print
+
+    src_w, src_h = image_size(input_path)
+    box_w, box_h = parse_print_size(print_size, dpi)
+    return target_size_for_print(src_w, src_h, box_w, box_h)
 
 
 def _execute_and_learn(cfg: Any) -> Path:
@@ -117,7 +121,10 @@ def build_mcp() -> Any:
         half: bool = False,
         target_size: int | None = None,
     ) -> dict[str, Any]:
-        """Upscale a single image file to OUTPUT_PATH."""
+        """Upscale one image to OUTPUT_PATH and wait. For big images use start_upscale.
+
+        This call blocks until the file is written, which can take minutes.
+        """
         job_id, cancel = _register_job()
         try:
             cfg = _cfg(
@@ -138,6 +145,87 @@ def build_mcp() -> Any:
             _clear_job(job_id)
 
     @mcp.tool()
+    def inspect_image(input_path: str) -> dict[str, Any]:
+        """Read-only facts about an image: size, print sizes at 72-600 DPI, a model suggestion.
+
+        Call this first. It writes nothing and does not run a model.
+        """
+        from .image_report import inspect_image_report
+
+        try:
+            return {"status": "ok", **inspect_image_report(input_path)}
+        except Exception as exc:  # noqa: BLE001
+            return {"status": "error", "error": str(exc)}
+
+    @mcp.tool()
+    def start_upscale(
+        input_path: str,
+        output_path: str,
+        scale: float | None = None,
+        target_size: int | None = None,
+        print_size: str | None = None,
+        dpi: int = 300,
+        model: str = "RealESRGAN_x4plus",
+        device: str = "auto",
+        half: bool = False,
+    ) -> dict[str, Any]:
+        """Start an upscale in the background and return a job_id at once.
+
+        Give ``scale``, ``target_size`` (long edge in pixels) or ``print_size`` such as
+        ``60x90cm`` with ``dpi``; default 4x. Poll job_status until state is done, error or
+        cancelled. Jobs run one at a time; extra jobs wait as queued.
+        """
+        try:
+            given = [x for x in (scale, target_size, print_size) if x is not None]
+            if len(given) > 1:
+                return {
+                    "status": "error",
+                    "error": "Give only one of scale, target_size or print_size",
+                }
+            if not Path(input_path).is_file():
+                return {"status": "error", "error": f"No such image file: {input_path}"}
+            if print_size:
+                target_size = _target_from_print(input_path, print_size, dpi)
+            elif scale is None and target_size is None:
+                scale = 4.0
+
+            def build(cancel: threading.Event) -> Any:
+                return _cfg(
+                    input_path,
+                    output_path,
+                    scale=scale if target_size is None else None,
+                    target_size=target_size,
+                    model=model,
+                    device=device,
+                    half=half,
+                    cancel_event=cancel,
+                )
+
+            build(threading.Event())  # reject a bad model, size or path now, not in the queue
+
+            def run(job: McpJob) -> Path:
+                from .engine import execute as run_execute
+                from .speed_stats import run_and_learn
+
+                cfg = build(job.cancel)
+                return run_and_learn(cfg, lambda c: run_execute(c, on_progress=job.update))
+
+            job = JOBS.submit(run, label=Path(input_path).name)
+            return {"status": "ok", "job_id": job.id, "state": job.state}
+        except Exception as exc:  # noqa: BLE001
+            return {"status": "error", "error": str(exc)}
+
+    @mcp.tool()
+    def job_status(job_id: str) -> dict[str, Any]:
+        """State, progress (pct 0-1), eta_s, and output path of a start_upscale job."""
+        return JOBS.status(job_id)
+
+    @mcp.tool()
+    def list_jobs(limit: int = 20) -> dict[str, Any]:
+        """Newest-first list of this session's background jobs."""
+        return {"jobs": JOBS.list(max(1, min(limit, 50)))}
+
+    @mcp.tool()
     def estimate_upscale(
         input_path: str,
         scale: float | None = None,
@@ -154,16 +242,13 @@ def build_mcp() -> Any:
         Give ``scale`` or ``target_size`` (long edge in pixels), or ``print_size``
         such as ``60x90cm`` with ``dpi``. Defaults to 4x.
         """
-        from .estimate_job import estimate_job, image_size
-        from .estimates import parse_print_size, target_size_for_print
+        from .estimate_job import estimate_job
 
         try:
             if print_size:
                 if scale is not None or target_size is not None:
                     return {"status": "error", "error": "Use print_size or scale/target_size, not both"}
-                src_w, src_h = image_size(input_path)
-                box_w, box_h = parse_print_size(print_size, dpi)
-                target_size = target_size_for_print(src_w, src_h, box_w, box_h)
+                target_size = _target_from_print(input_path, print_size, dpi)
             elif scale is None and target_size is None:
                 scale = 4.0
             report = estimate_job(
@@ -188,7 +273,10 @@ def build_mcp() -> Any:
         device: str = "auto",
         half: bool = False,
     ) -> dict[str, Any]:
-        """Upscale all images in INPUT_DIR into OUTPUT_DIR (non-recursive)."""
+        """Upscale all images in INPUT_DIR into OUTPUT_DIR (non-recursive) and wait.
+
+        Blocks until the whole folder is done; a source file is never overwritten.
+        """
         from .cli import IMAGE_GLOBS
 
         ind = Path(input_dir)
@@ -313,6 +401,13 @@ def build_mcp() -> Any:
         return info.model_dump()
 
     @mcp.tool()
+    def doctor(device: str = "auto", half: bool = False) -> dict[str, Any]:
+        """Health report for this machine: device, memory, disk, models, and advice."""
+        from .system import run_doctor
+
+        return run_doctor(device=device, half=half)
+
+    @mcp.tool()
     def get_help(topic: str = "mcp", lang: str = "en") -> dict[str, str]:
         """Return markdown help for a topic (see list in /api/help)."""
         body = load_help(topic, lang)
@@ -320,13 +415,8 @@ def build_mcp() -> Any:
 
     @mcp.tool()
     def cancel_job(job_id: str) -> dict[str, str]:
-        """Signal cancellation for a running MCP upscale/batch job."""
-        with _mcp_jobs_lock:
-            ev = _mcp_jobs.get(job_id)
-        if ev is None:
-            return {"status": "not_found", "job_id": job_id}
-        ev.set()
-        return {"status": "cancelling", "job_id": job_id}
+        """Cancel a queued or running job (start_upscale, upscale_image or batch_upscale)."""
+        return {"status": JOBS.cancel(job_id), "job_id": job_id}
 
     return mcp
 
@@ -336,12 +426,17 @@ def mcp_tool_catalog() -> dict[str, Any]:
     topics = list_topics("en")
     tools = [
         "upscale_image",
+        "inspect_image",
         "estimate_upscale",
+        "start_upscale",
+        "job_status",
+        "list_jobs",
         "batch_upscale",
         "compare_models",
         "list_models",
         "add_model",
         "system_info",
+        "doctor",
         "get_help",
         "cancel_job",
     ]

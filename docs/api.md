@@ -78,8 +78,10 @@ pip install tileupscale
 tileupscale mcp
 ```
 
-Tools: `upscale_image`, `estimate_upscale` (dry run: sizes, passes, time, resource check; accepts `scale`, `target_size` or `print_size` + `dpi`), `batch_upscale`, `compare_models` (returns `contact_sheet`: path of the labelled comparison image), `list_models`, `add_model`, `system_info`, `get_help`, `cancel_job`.
+Tools: `inspect_image` (read-only: size, megapixels, print sizes at 72–600 DPI, suggested model), `estimate_upscale` (dry run: sizes, passes, time, resource check; accepts `scale`, `target_size` or `print_size` + `dpi`), `start_upscale` / `job_status` / `list_jobs` / `cancel_job` (background jobs), `upscale_image` and `batch_upscale` (blocking), `compare_models` (returns `contact_sheet`: path of the labelled comparison image), `list_models`, `add_model`, `system_info`, `doctor` (health report with advice), `get_help`.
 
 This is a **subset** of the HTTP job API (scale/model/device/half primarily). Full filters/crop/format live on REST. `GET /mcp` is a JSON catalog for discovery, not an HTTP MCP transport.
 
-Long-running MCP tools return while running; `cancel_job` only helps mid-flight before the tool returns.
+`start_upscale` returns a `job_id` at once; poll `job_status` (`state`: `queued`, `running`, `done`, `error`, `cancelled`; plus `pct` 0–1, `eta_s`, `output`, `error`). Jobs run one at a time on one worker, so extra jobs wait as `queued`; records live in memory for the session and the newest 50 finished ones are kept. `cancel_job` stops a queued or running job. `upscale_image` and `batch_upscale` still block until done; `cancel_job` can stop them only if the client sends it while they run.
+
+An agent skill file for these tools is in [`skills/tileupscale/SKILL.md`](../skills/tileupscale/SKILL.md).

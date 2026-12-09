@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 from .models import DEFAULT_WEIGHTS_DIR
 from .schema import SystemInfo
@@ -104,3 +105,84 @@ def gather_system_info(
         models_dir=str(root),
         backend=backend,
     )
+
+
+def doctor_report(
+    info: SystemInfo, installed_models: list[str] | None = None
+) -> dict[str, Any]:
+    """Plain-language health report built from ``SystemInfo`` (no probing of its own)."""
+    from .presets import recommend_gpu_preset
+
+    models = installed_models or []
+    gpu = info.cuda_available or info.mps_available or info.device.startswith("onnx/") and (
+        info.device != "onnx/cpu"
+    )
+    checks: list[dict[str, str]] = []
+
+    def add(name: str, ok: bool, ok_text: str, warn_text: str) -> None:
+        checks.append({"name": name, "level": "ok" if ok else "warn", "detail": ok_text if ok else warn_text})
+
+    add(
+        "device",
+        bool(gpu),
+        f"{info.gpu_name or info.device} ({info.backend} backend)",
+        f"No GPU found ({info.device}, {info.backend} backend). Expect minutes per image; "
+        "use --fast (SPAN model).",
+    )
+    if info.vram_total_mb:
+        free = info.vram_free_mb or 0
+        add(
+            "gpu memory",
+            free >= 0.5 * info.vram_total_mb,
+            f"{free} of {info.vram_total_mb} MB free",
+            f"Only {free} of {info.vram_total_mb} MB GPU memory is free. Close other programs "
+            "that use the GPU or choose a smaller --tile.",
+        )
+    if info.ram_available_mb is not None:
+        add(
+            "memory",
+            info.ram_available_mb >= 4096,
+            f"{info.ram_available_mb} MB RAM available",
+            f"Only {info.ram_available_mb} MB RAM available; large images spill to disk and run slower.",
+        )
+    if info.disk_free_mb is not None:
+        add(
+            "disk",
+            info.disk_free_mb >= 10_000,
+            f"{info.disk_free_mb} MB free on the model drive",
+            f"Only {info.disk_free_mb} MB free. A 16K result needs several GB.",
+        )
+    add(
+        "models",
+        bool(models),
+        f"{len(models)} installed: {', '.join(models[:6])}{' ...' if len(models) > 6 else ''}",
+        "No model downloaded yet. The first upscale downloads the default one (internet needed).",
+    )
+    preset = recommend_gpu_preset(info.vram_total_mb, info.cuda_available)
+    advice = [c["detail"] for c in checks if c["level"] == "warn"]
+    return {
+        "status": "ok",
+        "healthy": not advice,
+        "device": info.device,
+        "backend": info.backend,
+        "gpu_name": info.gpu_name,
+        "recommended_tile": info.auto_tile,
+        "gpu_preset": preset.id,
+        "models_dir": info.models_dir,
+        "installed_models": models,
+        "checks": checks,
+        "advice": advice,
+    }
+
+
+def run_doctor(*, device: str = "auto", half: bool = False) -> dict[str, Any]:
+    """Probe this machine and return ``doctor_report``."""
+    from .models import all_models, model_status
+
+    info = gather_system_info(device=device, fp16=half)
+    wdir = Path(info.models_dir) if info.models_dir else DEFAULT_WEIGHTS_DIR
+    try:
+        names = sorted(n for n in all_models(wdir) if model_status(n, wdir) == "installed")
+    except Exception:  # noqa: BLE001
+        names = []
+    return doctor_report(info, names)

@@ -146,7 +146,6 @@ B.API = B.API || "";
         color_contrast: f("color"),
         halo_reduce: f("halo"),
         seamless: !!s.seamless,
-        face_restore: 0,
       },
       mid_pass_previews: true,
       fast: !!s.fast,

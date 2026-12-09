@@ -23,7 +23,7 @@ tileupscale mcp
 
 ## MCP
 
-Stdio server: `tileupscale mcp`. Tools cover upscale/batch/compare/models/system/help/cancel. Full HTTP job API via `tileupscale serve` — see https://github.com/wwylon/tileupscale/blob/main/docs/api.md
+Stdio server: `tileupscale mcp`. Tools cover upscale/batch/compare/models/system/help/cancel. Agent skill: https://github.com/wwylon/tileupscale/blob/main/skills/tileupscale/SKILL.md . Full HTTP job API via `tileupscale serve` — see https://github.com/wwylon/tileupscale/blob/main/docs/api.md
 
 ## Limits
 
