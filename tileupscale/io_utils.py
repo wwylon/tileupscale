@@ -180,7 +180,7 @@ def _pil_to_rgba(
         pass
     icc = img.info.get("icc_profile")
     if icc:
-        meta.icc_profile = bytes(icc)
+        meta.icc_profile = _rgb_icc(bytes(icc))
     meta.info = {k: v for k, v in img.info.items() if k not in ("exif", "icc_profile")}
 
     if img.mode == "P":
@@ -198,6 +198,57 @@ def _pil_to_rgba(
         img = img.convert("RGB")
 
     return np.array(img, dtype=np.uint8), None, original_mode, meta
+
+
+def to_uint8(arr: np.ndarray) -> np.ndarray:
+    """8-bit view of float01 / integer pixels; uint8 is returned unchanged."""
+    if arr.dtype == np.uint8:
+        return arr
+    if np.issubdtype(arr.dtype, np.floating):
+        return (np.clip(arr, 0.0, 1.0) * 255.0).round().astype(np.uint8)
+    top = float(np.iinfo(arr.dtype).max)
+    return (arr.astype(np.float32) / top * 255.0).clip(0, 255).round().astype(np.uint8)
+
+
+def _rgb_icc(icc: bytes) -> bytes | None:
+    """Drop CMYK / gray profiles: pixels are converted to RGB, so they would lie."""
+    return None if icc[16:20] in (b"CMYK", b"GRAY") else icc
+
+
+def _tiff_meta(page: Any, source_bits: int) -> ImageMeta:
+    """ICC profile and DPI from a TIFF page."""
+    meta = ImageMeta(source_bit_depth=source_bits)
+    icc = page.tags.get(34675)  # InterColorProfile
+    if icc is not None:
+        meta.icc_profile = _rgb_icc(bytes(icc.value))
+    x, y = page.tags.get(282), page.tags.get(283)  # X/YResolution
+    unit = page.tags.get(296)
+    per_inch = {2: 1.0, 3: 2.54}.get(int(unit.value) if unit is not None else 2)
+    if x is not None and y is not None and per_inch is not None:
+        (xn, xd), (yn, yd) = x.value, y.value
+        if xd and yd:
+            meta.info["dpi"] = (xn / xd * per_inch, yn / yd * per_inch)
+    return meta
+
+
+def _is_16bit_tiff(path: Path) -> bool:
+    """True for upright 16-bit RGB(A) / gray TIFFs the tifffile reader handles.
+
+    Pillow opens 16-bit RGB TIFFs as 8-bit mode "RGB", hiding the source depth.
+    """
+    try:
+        import tifffile
+
+        with tifffile.TiffFile(str(path)) as tif:
+            page = tif.pages[0]
+            orientation = page.tags.get(274)
+            return (
+                page.dtype == np.uint16
+                and int(page.photometric) in (1, 2)  # MINISBLACK, RGB (not CMYK)
+                and (orientation is None or int(orientation.value) == 1)
+            )
+    except Exception:  # noqa: BLE001 — not readable by tifffile: keep Pillow's view
+        return False
 
 
 def _to_uint8_display(arr: np.ndarray) -> tuple[np.ndarray, int]:
@@ -259,11 +310,14 @@ def _load_via_tifffile(
         planar = getattr(page, "planarconfig", None)
         # tifffile: 1=chunky/contiguous, 2=planar. Fall back carefully.
         is_planar = planar == 2
+        file_meta = _tiff_meta(page, 8)
     convert = _to_float01 if prefer_float01 else _to_uint8_display
     if arr.ndim == 2:
         rgb = np.stack([arr, arr, arr], axis=-1)
         rgb_out, src_bits = convert(rgb)
-        return rgb_out, None, "L", ImageMeta(source_bit_depth=src_bits)
+        file_meta.source_bit_depth = src_bits
+        file_meta.icc_profile = None  # gray profile does not describe RGB output
+        return rgb_out, None, "L", file_meta
     if arr.ndim == 3 and is_planar and arr.shape[0] in (3, 4):
         arr = np.moveaxis(arr, 0, -1)
     elif (
@@ -278,7 +332,8 @@ def _load_via_tifffile(
     if arr.ndim != 3:
         raise ValueError(f"Unsupported TIFF shape {arr.shape}")
     arr, src_bits = convert(arr)
-    meta = ImageMeta(source_bit_depth=src_bits)
+    meta = file_meta
+    meta.source_bit_depth = src_bits
     if arr.shape[2] >= 4:
         return arr[:, :, :3].copy(), arr[:, :, 3].copy(), "RGBA", meta
     if arr.shape[2] == 3:
@@ -345,6 +400,8 @@ def load_rgba_with_meta(
         with Image.open(path) as img:
             img.load()
             rgb, alpha, mode, meta = _pil_to_rgba(img.copy())
+            if suffix in (".tif", ".tiff") and _is_16bit_tiff(path):
+                meta.source_bit_depth = 16
             if prefer_float01:
                 rgb = rgb_to_float01(rgb)
                 if alpha is not None:
@@ -451,12 +508,7 @@ def save_image(
         rgb_arr = np.concatenate([rgb_arr, rgb_arr, rgb_arr], axis=2)
     rgb_arr = np.ascontiguousarray(rgb_arr[:, :, :3])
     is_float = np.issubdtype(rgb_arr.dtype, np.floating)
-    if is_float:
-        rgb_u8 = (np.clip(rgb_arr, 0.0, 1.0) * 255.0).round().astype(np.uint8)
-    elif rgb_arr.dtype == np.uint16:
-        rgb_u8 = (rgb_arr.astype(np.float32) / 65535.0 * 255.0).round().astype(np.uint8)
-    else:
-        rgb_u8 = np.ascontiguousarray(rgb_arr, dtype=np.uint8)
+    rgb_u8 = np.ascontiguousarray(to_uint8(rgb_arr))
     pil = Image.fromarray(rgb_u8, mode="RGB")
 
     alpha_for_rgba = None
@@ -465,12 +517,7 @@ def save_image(
         a = np.asarray(alpha)
         if a.ndim == 3:
             a = a[:, :, 0]
-        if np.issubdtype(a.dtype, np.floating):
-            a_u8 = (np.clip(a, 0.0, 1.0) * 255.0).round().astype(np.uint8)
-        elif a.dtype == np.uint16:
-            a_u8 = (a.astype(np.float32) / 65535.0 * 255.0).round().astype(np.uint8)
-        else:
-            a_u8 = np.ascontiguousarray(a, dtype=np.uint8)
+        a_u8 = np.ascontiguousarray(to_uint8(a))
         alpha_for_rgba = a
         alpha_pil = Image.fromarray(a_u8, mode="L")
         if alpha_pil.size != (w, h):
@@ -494,11 +541,12 @@ def save_image(
             path,
             alpha=np.asarray(alpha_for_rgba) if pil.mode == "RGBA" and alpha is not None else None,
             tiff_compression=tiff_compression,
+            meta=meta,
         )
         return path
 
     if use == "tiff" or suffix in (".tif", ".tiff"):
-        _save_tiff(pil, path, tiff_compression)
+        _save_tiff(pil, path, tiff_compression, meta=meta)
     elif use in ("jpeg", "jpeg_exif") or suffix in (".jpg", ".jpeg"):
         _save_jpeg(pil, path, quality=quality, preserve_exif=(use == "jpeg_exif"), meta=meta)
     elif use == "webp" or suffix == ".webp":
@@ -531,6 +579,7 @@ def _save_uint16(
     *,
     alpha: np.ndarray | None,
     tiff_compression: str,
+    meta: ImageMeta | None = None,
 ) -> None:
     """Write BigTIFF uint16 from float01, uint16, or uint8 display buffer."""
     import tifffile
@@ -564,7 +613,22 @@ def _save_uint16(
             kwargs["compression"] = "zstd"
         elif comp == "lzw":
             kwargs["compression"] = "lzw"
+    kwargs.update(_tiff_tags(meta))
     tifffile.imwrite(str(path), arr, **kwargs)
+
+
+def _tiff_tags(meta: ImageMeta | None) -> dict[str, Any]:
+    """``tifffile.imwrite`` arguments that carry colour profile and DPI."""
+    tags: dict[str, Any] = {}
+    if meta is None:
+        return tags
+    if meta.icc_profile:
+        tags["iccprofile"] = meta.icc_profile
+    dpi = meta.info.get("dpi")
+    if dpi and float(dpi[0]) > 0 and float(dpi[1]) > 0:
+        tags["resolution"] = (float(dpi[0]), float(dpi[1]))
+        tags["resolutionunit"] = "INCH"
+    return tags
 
 
 def _save_bmp(pil: Image.Image, path: Path) -> None:
@@ -585,7 +649,9 @@ def _save_tga(pil: Image.Image, path: Path) -> None:
     pil.save(path, format="TGA")
 
 
-def _save_tiff(pil: Image.Image, path: Path, tiff_compression: str) -> None:
+def _save_tiff(
+    pil: Image.Image, path: Path, tiff_compression: str, *, meta: ImageMeta | None = None
+) -> None:
     comp = (tiff_compression or "lzw").lower()
     if comp in ("deflate", "zip"):
         comp = "adobe_deflate"  # tifffile / PIL name variants
@@ -606,6 +672,7 @@ def _save_tiff(pil: Image.Image, path: Path, tiff_compression: str) -> None:
             kwargs["compression"] = "lzw"
         else:
             kwargs["compression"] = comp
+        kwargs.update(_tiff_tags(meta))
         tifffile.imwrite(str(path), arr, **kwargs)
     except Exception:
         # Pillow fallback (limited compression choices)
@@ -617,7 +684,10 @@ def _save_tiff(pil: Image.Image, path: Path, tiff_compression: str) -> None:
             "deflate": "tiff_adobe_deflate",
             "zstd": "tiff_adobe_deflate",
         }.get(comp, "tiff_lzw")
-        pil.save(path, format="TIFF", compression=pil_comp)
+        extra: dict[str, Any] = {}
+        if meta is not None and meta.icc_profile:
+            extra["icc_profile"] = meta.icc_profile
+        pil.save(path, format="TIFF", compression=pil_comp, **extra)
 
 
 def _save_jpeg(
@@ -727,21 +797,22 @@ def _save_psd_minimal(rgb: np.ndarray, path: Path, *, psb: bool) -> None:
 
 
 def lanczos_resize(img: np.ndarray, target_w: int, target_h: int) -> np.ndarray:
-    """Lanczos resize; prefers OpenCV when installed (via classical backend)."""
-    was_float = np.issubdtype(img.dtype, np.floating)
-    work = img
-    if was_float:
-        work = (np.clip(img, 0.0, 1.0) * 255.0).round().astype(np.uint8)
-    try:
-        from .algorithms.classical import resize_classical
+    """Lanczos resize; prefers OpenCV when installed (via classical backend).
 
+    Float input stays float (16-bit path); Lanczos ringing is clipped to [0, 1].
+    """
+    from .algorithms.classical import resize_classical
+
+    if np.issubdtype(img.dtype, np.floating):
+        work = np.ascontiguousarray(img, dtype=np.float32)
         out = resize_classical("lanczos3", work, target_w, target_h)
+        return np.clip(out, 0.0, 1.0, out=out)
+    try:
+        out = resize_classical("lanczos3", img, target_w, target_h)
     except Exception:  # noqa: BLE001 — fall back to Pillow
-        pil = Image.fromarray(work)
+        pil = Image.fromarray(img)
         pil = pil.resize((target_w, target_h), Image.LANCZOS)
         out = np.array(pil)
-    if was_float:
-        return out.astype(np.float32) / 255.0
     return out
 
 

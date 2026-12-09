@@ -13,6 +13,7 @@ def _isolate_jobs_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     root = tmp_path / "jobs"
     root.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("UPSCALE_JOBS_DIR", str(root))
+    monkeypatch.setenv("UPSCALE_ALLOWED_HOSTS", "testserver")  # TestClient's Host
     import tileupscale.server as server
 
     monkeypatch.setattr(server, "JOBS_ROOT", root)

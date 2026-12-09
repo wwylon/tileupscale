@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import numpy as np
 
@@ -122,7 +122,14 @@ def resize_with_algorithm(
     tw, th = int(target_w), int(target_h)
     if tw < 1 or th < 1:
         raise ValueError("target size must be positive")
-    return fn(img, tw, th)
+    if img.dtype == np.uint8:
+        return fn(img, tw, th)
+    if _norm_algo(name) in BUILTIN_ALGORITHMS:
+        out = fn(img, tw, th)
+        return np.clip(out, 0.0, 1.0) if np.issubdtype(out.dtype, np.floating) else out
+    # Plugins work on 8-bit; convert float01 around them (a cast would give black).
+    u8 = (np.clip(img, 0.0, 1.0) * 255.0).round().astype(np.uint8)
+    return fn(u8, tw, th).astype(np.float32) / 255.0
 
 
 def ensure_plugins_loaded() -> None:

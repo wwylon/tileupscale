@@ -66,3 +66,37 @@ def test_size_limits():
         rules.check_input(2049, 2048)
     with pytest.raises(ValueError):
         rules.check_output(4, 8193, 100)
+
+
+@pytest.mark.parametrize("lang", rules.LANGUAGES)
+def test_every_message_has_every_language(lang):
+    values = dict(name="x", limit="4.2", width=1, height=2, edge=8192, scale=8)
+    for key in rules._TEXT:
+        assert rules.message(key, lang, **values)
+    assert rules.blocked_reason("/api/zip", lang)
+
+
+def test_refusal_is_translated():
+    with pytest.raises(rules.Refused) as caught:
+        rules.check_input(4000, 4000)
+    assert "4000x4000" in caught.value.text("pl")
+    assert caught.value.text("pl") != str(caught.value)
+    assert rules.message("off", "xx") == rules.message("off", "en")
+
+
+def test_stale_pending_expires_old_uploads():
+    now = 10_000.0
+    old = now - rules.PENDING_TTL_S - 1
+    assert rules.stale_pending([("old", old), ("new", now)], now, 16) == ["old"]
+
+
+def test_stale_pending_keeps_one_slot_free():
+    now = 10_000.0
+    pending = [(str(i), now - 100 + i) for i in range(16)]
+    assert rules.stale_pending(pending, now, 16) == ["0"]
+
+
+def test_cancel_flag(tmp_path):
+    assert not rules.cancel_requested(tmp_path)
+    (tmp_path / rules.CANCEL_FLAG).touch()
+    assert rules.cancel_requested(tmp_path)

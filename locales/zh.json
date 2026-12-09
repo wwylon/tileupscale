@@ -60,7 +60,7 @@
   "algo.nearest.label": "最近邻",
   "algo.texture_residual.desc": "兰卡兹结构加上源的高频残差。添加了局部细节的清晰度；平滑照片可能看起来有点颗粒。",
   "algo.texture_residual.label": "纹理残差",
-  "algo.vectorize_scale.desc": "描摹为 SVG（VTracer 或 PyAutoTrace），再按目标尺寸栅格化。最适合徽标和扁平图形，不适合照片。",
+  "algo.vectorize_scale.desc": "描摹为 SVG（VTracer 或 PyAutoTrace），再按目标尺寸栅格化。最适合徽标和扁平图形，不适合照片。小字和细线经常失真：小图请使用神经网络模型。",
   "algo.vectorize_scale.label": "矢量化并缩放",
   "banner.dismiss": "忽略",
   "banner.first_run_help": "首次使用帮助",

@@ -61,23 +61,23 @@ def _trace_svg_vtracer(
 
     rgba = _to_rgba(rgb)
     h, w = rgba.shape[:2]
+    options = {
+        "hierarchical": "stacked",
+        "mode": mode if mode in ("spline", "polygon") else "spline",
+        "filter_speckle": int(filter_speckle),
+        "color_precision": int(color_precision),
+        "layer_difference": 16,
+        "corner_threshold": int(corner_threshold),
+        "length_threshold": 4.0,
+        "max_iterations": 10,
+        "splice_threshold": 45,
+        "path_precision": 3,
+    }
+    if hasattr(vtracer, "Config"):  # vtracer 1.x
+        config = vtracer.Config(clustering="color-cluster", **options)
+        return config.convert_pixels(rgba.tobytes(), w, h)
     pixels = [tuple(int(x) for x in px) for px in rgba.reshape(-1, 4)]
-    path_mode = mode if mode in ("spline", "polygon") else "spline"
-    return vtracer.convert_pixels_to_svg(
-        pixels,
-        (w, h),
-        colormode="color",
-        hierarchical="stacked",
-        mode=path_mode,
-        filter_speckle=int(filter_speckle),
-        color_precision=int(color_precision),
-        layer_difference=16,
-        corner_threshold=int(corner_threshold),
-        length_threshold=4.0,
-        max_iterations=10,
-        splice_threshold=45,
-        path_precision=3,
-    )
+    return vtracer.convert_pixels_to_svg(pixels, (w, h), colormode="color", **options)
 
 
 def _trace_svg_autotrace(
@@ -445,6 +445,7 @@ register_algorithm(
     description=(
         "Trace to SVG (VTracer or PyAutoTrace), then rasterize at the target size. "
         "Best for logos and flat graphics — not photos. "
+        "Small text and thin lines often break: for small images use a neural model. "
         "Requires: pip install 'tileupscale[vectorize]'."
     ),
 )

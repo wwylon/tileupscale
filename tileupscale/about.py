@@ -10,7 +10,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from .models import DEFAULT_WEIGHTS_DIR, all_models, model_status
+from .models import DEFAULT_WEIGHTS_DIR, all_models, model_status, weights_path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 LICENSE_PATH = PROJECT_ROOT / "LICENSE"
@@ -70,9 +70,7 @@ def models_disk_summary(weights_dir: Path | None = None) -> dict[str, Any]:
         st = model_status(name, wdir)
         if st != "installed":
             continue
-        url_path = (meta.get("url") or "").split("?")[0]
-        ext = Path(url_path).suffix or ".pth"
-        dest = Path(meta["path"]) if meta.get("path") else wdir / f"{name}{ext}"
+        dest = weights_path(name, meta, wdir)
         size = dest.stat().st_size if dest.is_file() else int(meta.get("size_bytes") or 0)
         total += size
         installed.append({"name": name, "path": str(dest), "size_bytes": size})

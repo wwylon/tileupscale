@@ -60,7 +60,7 @@
   "algo.nearest.label": "Najbliższy sąsiad",
   "algo.texture_residual.desc": "Struktura Lanczos plus wysokie częstotliwościowe pozostałości z źródła. Dodaje ostre szczegóły lokalne; może wyglądać ziarnisto na gładkich zdjęciach.",
   "algo.texture_residual.label": "Pozostałość tekstury",
-  "algo.vectorize_scale.desc": "Ślad do SVG (VTracer lub PyAutoTrace), a następnie rasteryzacja do docelowego rozmiaru. Najlepsze dla logo i płaskich grafik - nie dla zdjęć.",
+  "algo.vectorize_scale.desc": "Ślad do SVG (VTracer lub PyAutoTrace), a następnie rasteryzacja do docelowego rozmiaru. Najlepsze dla logo i płaskich grafik - nie dla zdjęć. Mały tekst i cienkie linie często się rozpadają: dla małych obrazów użyj modelu neuronowego.",
   "algo.vectorize_scale.label": "Wektoryzuj i skaluj",
   "banner.dismiss": "Anuluj",
   "banner.first_run_help": "Pomoc przy pierwszym uruchomieniu",

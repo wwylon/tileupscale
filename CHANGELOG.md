@@ -6,6 +6,30 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-09
+
+### Security
+- Local server: other web pages can no longer send requests to it, and unknown host names are refused (`UPSCALE_ALLOWED_HOSTS` adds names, for example behind a reverse proxy).
+- Local server: a job id such as `C:` could reach files outside the jobs folder on Windows.
+- Oversized uploads are refused before they are read into memory.
+
+### Changed
+- "Vectorize & scale" now warns that small text and thin lines often break.
+
+### Fixed
+- 16-bit: RGB and RGBA 16-bit TIFFs were processed as 8-bit. With `--bit-depth 16` or `auto` they now keep 16-bit precision.
+- 16-bit: transparency was destroyed, resuming a stopped job could produce a black image, and some algorithms returned black.
+- TIFF output keeps the source colour profile and DPI; CMYK and gray profiles are no longer attached to RGB results.
+- Web UI: two open tabs no longer split a job's progress between them, and a reconnect no longer misses "done".
+- MCP: `batch_upscale` into the source folder no longer overwrites the originals; a bad `compare_models` crop returns an error message.
+- Tiled results are rounded instead of truncated (they were up to 1/255 darker). Jobs interrupted by an older version restart from the beginning.
+- Batch ZIP download is much faster (images are no longer re-compressed); the server stays responsive while decoding large uploads.
+- Pausing a queued job could stall the queue, and cancel plus resume could run a job twice.
+- Errors mentioning words like "zoom" are no longer treated as out-of-memory.
+- Online demo: abandoned uploads can no longer fill the queue, and cancel now stops the GPU work.
+- Web UI: algorithm names and descriptions follow the chosen language instead of showing the server's English text.
+- "Vectorize & scale" (`vectorize_scale`) crashed with `vtracer` 1.x; both 0.6 and 1.x are now supported.
+
 ## [0.8.2] - 2026-12-07
 
 ### Fixed

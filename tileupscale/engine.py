@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import click
 import numpy as np
@@ -60,10 +60,15 @@ def _execute_classical(
                 "Vectorize & scale works best on logos / flat graphics — "
                 "large photos may look posterized and take longer."
             )
-            if prep.show:
-                prep.log(msg)
-            if on_progress:
-                on_progress({"type": "progress", "pct": 0.12, "message": msg})
+        else:
+            msg = (
+                "Vectorize & scale often breaks small text and thin lines — "
+                "for small images use a neural model."
+            )
+        if prep.show:
+            prep.log(msg)
+        if on_progress:
+            on_progress({"type": "progress", "pct": 0.12, "message": msg})
     if cfg.cancel_event is not None and cfg.cancel_event.is_set():
         raise JC("cancelled")
 

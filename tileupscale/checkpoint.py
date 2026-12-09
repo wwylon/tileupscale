@@ -43,6 +43,7 @@ def compute_strip_config_hash(
     """Stable short hash of effective strip-execution parameters (F-019)."""
     payload = "|".join(
         [
+            "layout=2",  # tile placement / rounding; bump so old strips restart
             f"tile={int(tile)}",
             f"overlap={int(overlap)}",
             f"pass={int(pass_index)}",
@@ -222,8 +223,11 @@ def pass_complete_meta_path(job_dir: Path | str, pass_index: int) -> Path:
     return Path(job_dir) / f"pass_{pass_index}_complete.json"
 
 
-def pass_complete_mmap_path(job_dir: Path | str, pass_index: int) -> Path:
-    return Path(job_dir) / f"pass_{pass_index}_out.uint8.mmap"
+def pass_complete_mmap_path(
+    job_dir: Path | str, pass_index: int, dtype: str = "uint8"
+) -> Path:
+    # Same names tiled_upscale file-backs into (uint8, or float32 for 16-bit).
+    return Path(job_dir) / f"pass_{pass_index}_out.{dtype}.mmap"
 
 
 def save_pass_complete(
@@ -235,7 +239,8 @@ def save_pass_complete(
     jd = Path(job_dir)
     jd.mkdir(parents=True, exist_ok=True)
     shape = tuple(int(x) for x in arr.shape)
-    mmap_path = pass_complete_mmap_path(jd, pass_index)
+    dtype = "float32" if np.issubdtype(arr.dtype, np.floating) else "uint8"
+    mmap_path = pass_complete_mmap_path(jd, pass_index, dtype)
     meta_path = pass_complete_meta_path(jd, pass_index)
     # tiled_upscale already file-backs into this path when job_dir is set —
     # flush + metadata only. Rewriting via os.replace fails on Windows while
@@ -253,19 +258,21 @@ def save_pass_complete(
         except Exception:  # noqa: BLE001
             pass
     else:
-        tmp_mmap = jd / f"pass_{pass_index}_out.uint8.mmap.tmp"
+        tmp_mmap = jd / f"{mmap_path.name}.tmp"
         if tmp_mmap.is_file():
             tmp_mmap.unlink(missing_ok=True)
         # Prefer plain file I/O so Windows can replace without an open memmap handle.
-        from .memmap_util import spill_uint8_rows
+        from .memmap_util import spill_rows
 
-        spill_uint8_rows(arr, tmp_mmap, chunk=64)
+        spill_rows(np.asarray(arr, dtype=dtype), tmp_mmap, chunk=64)
         if mmap_path.is_file():
             mmap_path.unlink(missing_ok=True)
         os.replace(tmp_mmap, mmap_path)
     tmp_meta = jd / f"pass_{pass_index}_complete.json.tmp"
     tmp_meta.write_text(
-        json.dumps({"pass_index": pass_index, "shape": list(shape)}, indent=2),
+        json.dumps(
+            {"pass_index": pass_index, "shape": list(shape), "dtype": dtype}, indent=2
+        ),
         encoding="utf-8",
     )
     os.replace(tmp_meta, meta_path)
@@ -277,18 +284,21 @@ def load_pass_complete(
 ) -> np.ndarray | None:
     jd = Path(job_dir)
     meta_path = pass_complete_meta_path(jd, pass_index)
-    mmap_path = pass_complete_mmap_path(jd, pass_index)
-    if not meta_path.is_file() or not mmap_path.is_file():
+    if not meta_path.is_file():
         return None
     try:
         raw = json.loads(meta_path.read_text(encoding="utf-8"))
         shape = tuple(int(x) for x in raw["shape"])
+        dtype = str(raw.get("dtype") or "uint8")
     except (KeyError, TypeError, ValueError, json.JSONDecodeError):
         return None
-    need = int(np.prod(shape))
-    if mmap_path.stat().st_size < need:
+    if dtype not in ("uint8", "float32"):
         return None
-    return np.memmap(mmap_path, dtype=np.uint8, mode="r", shape=shape)
+    mmap_path = pass_complete_mmap_path(jd, pass_index, dtype)
+    need = int(np.prod(shape)) * np.dtype(dtype).itemsize
+    if not mmap_path.is_file() or mmap_path.stat().st_size < need:
+        return None
+    return np.memmap(mmap_path, dtype=dtype, mode="r", shape=shape)
 
 
 def first_incomplete_pass(job_dir: Path | str, passes: int) -> int:

@@ -4,26 +4,115 @@
   const realFetch = window.fetch.bind(window);
   let client = null;
   let lastShown = "";
+  const LANG = "__DEMO_LANG__"; // filled in by the server
+  const STRINGS = {
+    en: {
+      title: "Online demo",
+      getApp: "Get the full app",
+      ok: "OK",
+      introTitle: "Prepare images for printing",
+      introText: "tileupscale enlarges pictures for posters, canvas prints and large formats. At 300 dpi, an image 8,000 px wide prints about 68 cm (27 in) wide.",
+      plain: "Ordinary resize, 8x",
+      ours: "tileupscale, 8x",
+      tryIt: "Try it",
+      uploaded: "This is an online demo with limits. Your pictures are uploaded to Hugging Face.",
+      cannotShow: "This file type cannot be shown here. Download the result to inspect it.",
+      original: "Original (ordinary resize)",
+      upscaled: "Upscaled",
+      drag: "Drag to move.",
+      reduced: "Showing a reduced preview.",
+      close: "Close",
+      details: "Details at full size",
+      inspect: "Inspect details",
+      about: "About / example",
+      gpuFailed: "The GPU could not run this job: ",
+    },
+    pl: {
+      title: "Wersja online",
+      getApp: "Pobierz pełną aplikację",
+      ok: "OK",
+      introTitle: "Przygotuj obrazy do druku",
+      introText: "tileupscale powiększa obrazy na plakaty, wydruki na płótnie i duże formaty. Przy 300 dpi obraz o szerokości 8000 px daje wydruk szeroki na około 68 cm.",
+      plain: "Zwykłe powiększenie, 8x",
+      ours: "tileupscale, 8x",
+      tryIt: "Wypróbuj",
+      uploaded: "To wersja online z ograniczeniami. Twoje obrazy są wysyłane na serwery Hugging Face.",
+      cannotShow: "Tego typu pliku nie można tu wyświetlić. Pobierz wynik, aby go obejrzeć.",
+      original: "Oryginał (zwykłe powiększenie)",
+      upscaled: "Po powiększeniu",
+      drag: "Przeciągnij, aby przesunąć.",
+      reduced: "Widoczny jest pomniejszony podgląd.",
+      close: "Zamknij",
+      details: "Szczegóły w pełnym rozmiarze",
+      inspect: "Obejrzyj szczegóły",
+      about: "O programie / przykład",
+      gpuFailed: "GPU nie mogło wykonać tego zadania: ",
+    },
+    zh: {
+      title: "在线演示",
+      getApp: "获取完整版应用",
+      ok: "确定",
+      introTitle: "为打印准备图片",
+      introText: "tileupscale 可将图片放大，用于海报、油画布打印和大幅面输出。按 300 dpi 计算，8000 像素宽的图片可打印约 68 厘米宽。",
+      plain: "普通放大，8 倍",
+      ours: "tileupscale，8 倍",
+      tryIt: "试一试",
+      uploaded: "这是有使用限制的在线演示。您的图片会上传到 Hugging Face。",
+      cannotShow: "此处无法显示该文件类型。请下载结果后查看。",
+      original: "原图（普通放大）",
+      upscaled: "放大后",
+      drag: "拖动可移动。",
+      reduced: "当前显示缩小的预览。",
+      close: "关闭",
+      details: "原始尺寸细节",
+      inspect: "查看细节",
+      about: "关于 / 示例",
+      gpuFailed: "GPU 无法运行此任务：",
+    },
+    ar: {
+      title: "نسخة تجريبية على الإنترنت",
+      getApp: "احصل على التطبيق الكامل",
+      ok: "حسنًا",
+      introTitle: "جهّز الصور للطباعة",
+      introText: "يكبّر tileupscale الصور للملصقات وطباعة القماش والمقاسات الكبيرة. بدقة 300 dpi تُطبع صورة عرضها 8000 بكسل بعرض يقارب 68 سم.",
+      plain: "تكبير عادي، 8x",
+      ours: "tileupscale، 8x",
+      tryIt: "جرّبه",
+      uploaded: "هذه نسخة تجريبية محدودة. تُرفع صورك إلى Hugging Face.",
+      cannotShow: "لا يمكن عرض هذا النوع من الملفات هنا. نزّل النتيجة لفحصها.",
+      original: "الأصل (تكبير عادي)",
+      upscaled: "بعد التكبير",
+      drag: "اسحب للتحريك.",
+      reduced: "تُعرض معاينة مصغّرة.",
+      close: "إغلاق",
+      details: "التفاصيل بالحجم الكامل",
+      inspect: "فحص التفاصيل",
+      about: "حول / مثال",
+      gpuFailed: "تعذّر على GPU تنفيذ هذه المهمة: ",
+    },
+  };
+  const T = STRINGS[LANG] || STRINGS.en;
 
   function popup(message) {
     if (message === lastShown) return;
     lastShown = message;
     const show = () => {
       const box = document.createElement("dialog");
+      box.dir = LANG === "ar" ? "rtl" : "ltr";
       box.style.cssText =
         "max-width:26rem;padding:1.25rem;border:1px solid #888;border-radius:8px;" +
         "font:15px/1.45 system-ui,sans-serif;background:#fff;color:#111";
       const title = document.createElement("strong");
-      title.textContent = "Online demo";
+      title.textContent = T.title;
       const text = document.createElement("p");
       text.textContent = message;
       const link = document.createElement("a");
       link.href = "https://tileupscale.dev/";
       link.target = "_blank";
       link.rel = "noopener";
-      link.textContent = "Get the full app";
+      link.textContent = T.getApp;
       const close = document.createElement("button");
-      close.textContent = "OK";
+      close.textContent = T.ok;
       close.style.cssText = "float:right;padding:.35rem 1.1rem";
       close.onclick = () => box.close();
       box.onclose = () => {
@@ -67,6 +156,7 @@
   function openDialog(css) {
     const box = el("dialog", DIALOG + (css || ""));
     box.onclose = () => box.remove();
+    box.dir = LANG === "ar" ? "rtl" : "ltr";
     document.body.append(box);
     return box;
   }
@@ -74,18 +164,17 @@
   function intro() {
     const box = openDialog();
     box.append(
-      el("strong", "font-size:20px", "Prepare images for printing"),
+      el("strong", "font-size:20px", T.introTitle),
       el(
         "p",
         "",
-        "tileupscale enlarges pictures for posters, canvas prints and large formats. " +
-          "At 300 dpi, an image 8,000 px wide prints about 68 cm (27 in) wide."
+        T.introText
       )
     );
     const pair = el("div", "display:flex;gap:8px;flex-wrap:wrap");
     [
-      ["img/x8-a-bic.webp", "Ordinary resize, 8x"],
-      ["img/x8-a-out.webp", "tileupscale, 8x"],
+      ["img/x8-a-bic.webp", T.plain],
+      ["img/x8-a-out.webp", T.ours],
     ].forEach(([path, label]) => {
       const figure = el("figure", "margin:0;flex:1 1 14rem");
       const image = el("img", "width:100%;height:auto;max-height:46vh;object-fit:contain");
@@ -99,13 +188,13 @@
     repo.href = REPO;
     repo.target = "_blank";
     repo.rel = "noopener";
-    row.append(repo, button("Try it", () => box.close()));
+    row.append(repo, button(T.tryIt, () => box.close()));
     box.append(
       pair,
       el(
         "p",
         "font-size:13px;color:#aaa",
-        "This is an online demo with limits. Your pictures are uploaded to Hugging Face."
+        T.uploaded
       ),
       row
     );
@@ -136,7 +225,7 @@
         reduced = true;
       }
     } catch (_) {
-      popup("This file type cannot be shown here. Download the result to inspect it.");
+      popup(T.cannotShow);
       return;
     } finally {
       URL.revokeObjectURL(sourceUrl);
@@ -149,7 +238,7 @@
 
     const box = openDialog(";width:94vw;max-width:94vw");
     const views = el("div", "display:flex;gap:8px;margin:.75rem 0");
-    const canvases = ["Original (ordinary resize)", "Upscaled"].map((label) => {
+    const canvases = [T.original, T.upscaled].map((label) => {
       const figure = el("figure", "margin:0;flex:1;min-width:0");
       const canvas = el("canvas", "width:100%;height:62vh;cursor:grab;touch-action:none");
       figure.append(el("figcaption", "font-size:13px", label), canvas);
@@ -210,11 +299,11 @@
       el(
         "span",
         "flex:1;font-size:13px;color:#aaa",
-        reduced ? "Drag to move. Showing a reduced preview." : "Drag to move."
+        reduced ? T.drag + " " + T.reduced : T.drag
       ),
-      button("Close", () => box.close())
+      button(T.close, () => box.close())
     );
-    box.append(el("strong", "", "Details at full size"), views, row);
+    box.append(el("strong", "", T.details), views, row);
     box.showModal();
     draw();
   }
@@ -225,13 +314,13 @@
       "position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:1000;" +
         "display:flex;gap:6px;white-space:nowrap"
     );
-    inspectButton = button("Inspect details", inspect);
+    inspectButton = button(T.inspect, inspect);
     inspectButton.hidden = !(last && last.done);
     const repo = el("a", BUTTON, "GitHub");
     repo.href = REPO;
     repo.target = "_blank";
     repo.rel = "noopener";
-    bar.append(inspectButton, button("About / example", intro), repo);
+    bar.append(inspectButton, button(T.about, intro), repo);
     document.body.append(bar);
   }
 
@@ -305,7 +394,7 @@
       }
     } catch (err) {
       client = null;
-      popup("The GPU could not run this job: " + ((err && err.message) || err));
+      popup(T.gpuFailed + ((err && err.message) || err));
       realFetch("/api/jobs/" + jobId + "/cancel", { method: "POST" }).catch(() => {});
     }
   }

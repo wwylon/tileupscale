@@ -60,7 +60,7 @@
   "algo.nearest.label": "Nearest-neighbor",
   "algo.texture_residual.desc": "Lanczos structure plus high-frequency residual from the source. Adds crisp local detail; can look grainy on smooth photos.",
   "algo.texture_residual.label": "Texture residual",
-  "algo.vectorize_scale.desc": "Trace to SVG (VTracer or PyAutoTrace), then rasterize at the target size. Best for logos and flat graphics — not photos.",
+  "algo.vectorize_scale.desc": "Trace to SVG (VTracer or PyAutoTrace), then rasterize at the target size. Best for logos and flat graphics — not photos. Small text and thin lines often break: for small images use a neural model.",
   "algo.vectorize_scale.label": "Vectorize & scale",
   "banner.dismiss": "Dismiss",
   "banner.first_run_help": "First-run help",

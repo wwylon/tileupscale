@@ -153,11 +153,11 @@ def test_help_backends_topic(client: TestClient):
 
 
 def test_memmap_util_spill(tmp_path: Path):
-    from tileupscale.memmap_util import is_memmap, materialize, spill_uint8_rows
+    from tileupscale.memmap_util import is_memmap, materialize, spill_rows
 
     arr = np.arange(12, dtype=np.uint8).reshape(3, 4)
     dest = tmp_path / "x.bin"
-    spill_uint8_rows(arr, dest, chunk=2)
+    spill_rows(arr, dest, chunk=2)
     assert dest.stat().st_size == 12
     assert not is_memmap(arr)
     assert materialize(arr).shape == arr.shape

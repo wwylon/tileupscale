@@ -69,6 +69,21 @@ def _resize_cv2(cv2, key: str, img: np.ndarray, tw: int, th: int) -> np.ndarray:
 
 def _resize_pil(key: str, img: np.ndarray, tw: int, th: int) -> np.ndarray:
     resample = _PIL_MAP[key]
+    if img.dtype != np.uint8:
+        # Pillow has no float RGB mode: resize each channel as mode "F".
+        planes = img[:, :, None] if img.ndim == 2 else img
+        out = np.dstack(
+            [
+                np.asarray(
+                    Image.fromarray(planes[:, :, c].astype(np.float32), mode="F").resize(
+                        (tw, th), resample
+                    ),
+                    dtype=np.float32,
+                )
+                for c in range(planes.shape[2])
+            ]
+        )
+        return (out[:, :, 0] if img.ndim == 2 else out).astype(img.dtype)
     if img.ndim == 2:
         pil = Image.fromarray(img, mode="L")
         return np.array(pil.resize((tw, th), resample), dtype=np.uint8)

@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .io_utils import to_uint8
+
 
 def export_dzi(
     rgb: np.ndarray,
@@ -32,12 +34,7 @@ def export_dzi(
     if arr.ndim == 2:
         arr = np.stack([arr, arr, arr], axis=-1)
     arr = arr[:, :, :3]
-    if arr.dtype != np.uint8:
-        if np.issubdtype(arr.dtype, np.floating):
-            arr = (np.clip(arr, 0.0, 1.0) * 255.0).astype(np.uint8)
-        else:
-            info = np.iinfo(arr.dtype)
-            arr = (arr.astype(np.float32) / float(max(info.max, 1)) * 255.0).astype(np.uint8)
+    arr = to_uint8(arr)
 
     h, w = arr.shape[:2]
     max_level = int(math.ceil(math.log2(max(w, h)))) if max(w, h) > 1 else 0
@@ -108,14 +105,7 @@ def export_xyz(
     if arr.ndim == 2:
         arr = np.stack([arr, arr, arr], axis=-1)
     arr = arr[:, :, :3]
-    if arr.dtype != np.uint8:
-        if np.issubdtype(arr.dtype, np.floating):
-            arr = (np.clip(arr, 0.0, 1.0) * 255.0).astype(np.uint8)
-        else:
-            info = np.iinfo(arr.dtype)
-            arr = (arr.astype(np.float32) / float(max(info.max, 1)) * 255.0).astype(
-                np.uint8
-            )
+    arr = to_uint8(arr)
 
     h, w = arr.shape[:2]
     max_level = int(math.ceil(math.log2(max(w, h) / tile_size))) if max(w, h) > tile_size else 0

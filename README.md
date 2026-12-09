@@ -4,6 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/wwylon/tileupscale)](https://github.com/wwylon/tileupscale/releases)
 [![PyPI](https://img.shields.io/pypi/v/tileupscale)](https://pypi.org/project/tileupscale/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![tileupscale MCP server](https://glama.ai/mcp/servers/wwylon/tileupscale/badges/score.svg)](https://glama.ai/mcp/servers/wwylon/tileupscale)
 
 **Upscale images to 16K+ & BigTIFF locally. A 48-megapixel result (8000x6000) runs on a 6 GB GPU, and tiles blend to within 5/255 of a single pass. No cloud uploads.**
 

@@ -6,6 +6,8 @@ Start with `tileupscale serve` (default `http://127.0.0.1:8787`). Prefer this ov
 
 Bind is loopback by default. Non-loopback `--host` requires `UPSCALE_ALLOW_REMOTE=1` (API is unauthenticated). Prefer a reverse proxy with auth if you ever bind beyond localhost.
 
+Browser protection: requests whose `Host` is not `localhost`, an IP address or a name in `UPSCALE_ALLOWED_HOSTS` (comma-separated) get 403, and so do state-changing requests from another origin. Scripts and MCP clients send no `Origin` header and are unaffected. A reverse proxy must pass the original `Host`, and that name must be listed. `UPSCALE_ALLOW_REMOTE=1` turns the host check off.
+
 **Jobs directory:** `%LOCALAPPDATA%/Upscale/jobs` (or `$XDG_DATA_HOME/Upscale/jobs`), overridable via `UPSCALE_JOBS_DIR`.
 
 **SSE** (`/events`) is session-scoped to the in-memory job worker — reconnect after process restart returns 404; use `GET /api/jobs/interrupted` + `resume-checkpoint` for strip resume.

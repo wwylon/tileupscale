@@ -6,10 +6,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from tileupscale.api import deps as D
+from tileupscale.api.uploads import read_upload
 from tileupscale.schema import FilterSettings
 
 router = APIRouter()
@@ -40,6 +42,7 @@ def api_estimate(body: EstimateBody) -> dict[str, Any]:
         all_models,
         model_status,
         registry_scale,
+        weights_path,
     )
     from tileupscale.speed_stats import lookup_measured_mp_s, normalize_device, work_megapixels
     from tileupscale.system import gather_system_info
@@ -51,9 +54,7 @@ def api_estimate(body: EstimateBody) -> dict[str, Any]:
     meta = all_models().get(name) or MODELS.get(name) or {}
     model_bytes = meta.get("size_bytes")
     if model_bytes is None and ready:
-        url_path = (meta.get("url") or "").split("?")[0]
-        ext = Path(url_path).suffix or ".pth"
-        dest = DEFAULT_WEIGHTS_DIR / f"{name}{ext}"
+        dest = weights_path(name, meta, DEFAULT_WEIGHTS_DIR)
         if dest.is_file():
             model_bytes = dest.stat().st_size
     mscale = int(meta.get("scale") or registry_scale(name) or 4)
@@ -154,6 +155,7 @@ def api_preflight(body: PreflightBody) -> dict[str, Any]:
         all_models,
         model_status,
         registry_scale,
+        weights_path,
     )
     from tileupscale.system import gather_system_info
 
@@ -177,9 +179,7 @@ def api_preflight(body: PreflightBody) -> dict[str, Any]:
     meta = all_models().get(name) or MODELS.get(name) or {}
     model_bytes = meta.get("size_bytes")
     if model_bytes is None and ready and body.algorithm is None:
-        url_path = (meta.get("url") or "").split("?")[0]
-        ext = Path(url_path).suffix or ".pth"
-        dest = DEFAULT_WEIGHTS_DIR / f"{name}{ext}"
+        dest = weights_path(name, meta, DEFAULT_WEIGHTS_DIR)
         if dest.is_file():
             model_bytes = dest.stat().st_size
     sys_info = gather_system_info(device=body.device, fp16=body.half)
@@ -236,14 +236,12 @@ async def decode_preview(file: UploadFile = File(...)) -> Response:
             "Vector images are not supported. "
             "Rasterize to PNG, TIFF, or another supported bitmap format first.",
         )
-    content = await file.read()
-    if len(content) > D.MAX_UPLOAD_BYTES:
-        raise HTTPException(413, f"Upload exceeds limit of {D.MAX_UPLOAD_BYTES} bytes")
+    content = await read_upload(file, D.MAX_UPLOAD_BYTES)
     with tempfile.TemporaryDirectory(prefix="upscale-decode-") as td:
         src = Path(td) / f"input{suffix}"
         src.write_bytes(content)
         try:
-            rgb, alpha, _mode = load_rgba(src)
+            rgb, alpha, _mode = await run_in_threadpool(load_rgba, src)
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(400, f"Could not decode image: {exc}") from exc
 

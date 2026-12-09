@@ -14,9 +14,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from tileupscale.api import deps as D
+from tileupscale.api.uploads import read_upload
 from tileupscale.estimates import model_fits_vram
 from tileupscale.help_content import get_help, list_topics
-from tileupscale.models import DEFAULT_WEIGHTS_DIR, MODELS, all_models
+from tileupscale.models import DEFAULT_WEIGHTS_DIR, MODELS, all_models, weights_path
 from tileupscale.schema import LANGUAGE_CATALOG
 from tileupscale.system import gather_system_info
 
@@ -51,9 +52,7 @@ def api_system(
         meta = all_models().get(model) or MODELS.get(model) or {}
         model_bytes = meta.get("size_bytes")
         if model_bytes is None:
-            url_path = (meta.get("url") or "").split("?")[0]
-            ext = Path(url_path).suffix or ".pth"
-            dest = DEFAULT_WEIGHTS_DIR / f"{model}{ext}"
+            dest = weights_path(model, meta, DEFAULT_WEIGHTS_DIR)
             if dest.is_file():
                 model_bytes = dest.stat().st_size
     use_tile = tile or info.auto_tile or 512
@@ -161,11 +160,7 @@ async def api_suggest(
                 "Rasterize to PNG, TIFF, or another supported bitmap format first.",
             )
         dest = job_dir / f"input{suffix}"
-        content = await file.read()
-        if len(content) > D.MAX_UPLOAD_BYTES:
-            raise HTTPException(
-                413, f"Upload exceeds limit of {D.MAX_UPLOAD_BYTES} bytes"
-            )
+        content = await read_upload(file, D.MAX_UPLOAD_BYTES)
         dest.write_bytes(content)
         return suggest_model(dest, fast=fast)
     finally:

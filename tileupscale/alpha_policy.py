@@ -14,6 +14,15 @@ import numpy as np
 from .io_utils import lanczos_resize
 
 
+def _alpha_plane(alpha: np.ndarray) -> np.ndarray:
+    """2-D contiguous plane; float01 (16-bit path) stays float, never cast to 0/1."""
+    a = np.asarray(alpha)
+    if a.ndim == 3:
+        a = a[:, :, 0]
+    dtype = np.float32 if np.issubdtype(a.dtype, np.floating) else np.uint8
+    return np.ascontiguousarray(a, dtype=dtype)
+
+
 def upsample_alpha_lanczos(
     alpha: np.ndarray,
     *,
@@ -21,10 +30,7 @@ def upsample_alpha_lanczos(
     target_h: int,
 ) -> np.ndarray:
     """Classical Lanczos resize of a single-channel alpha plane."""
-    a = np.asarray(alpha)
-    if a.ndim == 3:
-        a = a[:, :, 0]
-    a = np.ascontiguousarray(a, dtype=np.uint8)
+    a = _alpha_plane(alpha)
     if a.shape[1] == target_w and a.shape[0] == target_h:
         return a
     return lanczos_resize(a, target_w, target_h)
@@ -56,10 +62,7 @@ def upsample_alpha_sr(
     """
     from .pipeline import DEFAULT_DISK_INTERMEDIATE_THRESHOLD, run
 
-    a = np.asarray(alpha)
-    if a.ndim == 3:
-        a = a[:, :, 0]
-    a = np.ascontiguousarray(a, dtype=np.uint8)
+    a = _alpha_plane(alpha)
     rgb = np.stack([a, a, a], axis=-1)
     thr = (
         DEFAULT_DISK_INTERMEDIATE_THRESHOLD
@@ -84,6 +87,8 @@ def upsample_alpha_sr(
         target_h=target_h,
         infer_fn=infer_fn,
     )
+    if np.issubdtype(out.dtype, np.floating):
+        return out.mean(axis=-1, dtype=np.float32)
     return out.mean(axis=-1).round().astype(np.uint8)
 
 

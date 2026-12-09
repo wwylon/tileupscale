@@ -16,6 +16,7 @@ import os
 import queue
 import tempfile
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -79,6 +80,7 @@ def _execute_on_gpu(settings_json: str, input_path: str, output_path: str, job_d
     """Run one job and yield progress. Only plain values cross the process boundary."""
     settings = S.JobSettings.model_validate_json(settings_json)
     events: queue.Queue = queue.Queue()
+    cancel = threading.Event()
 
     def work() -> None:
         try:
@@ -87,7 +89,7 @@ def _execute_on_gpu(settings_json: str, input_path: str, output_path: str, job_d
                 input_path=Path(input_path),
                 output_path=Path(output_path),
                 job_dir=Path(job_dir),
-                cancel_event=threading.Event(),
+                cancel_event=cancel,
                 pause_event=threading.Event(),
             )
             out = execute(cfg, on_progress=events.put, echo=lambda _m: None)
@@ -97,7 +99,12 @@ def _execute_on_gpu(settings_json: str, input_path: str, output_path: str, job_d
 
     threading.Thread(target=work, daemon=True).start()
     while True:
-        event = events.get()
+        if rules.cancel_requested(job_dir):
+            cancel.set()  # the pipeline stops at the next tile
+        try:
+            event = events.get(timeout=0.5)
+        except queue.Empty:
+            continue
         kind = event.get("type")
         if kind in ("done", "error", "cancelled"):
             continue  # the parent reports these once the preview exists
@@ -109,6 +116,23 @@ def _execute_on_gpu(settings_json: str, input_path: str, output_path: str, job_d
 def _finish(job, state, event: dict) -> None:
     job.state = state
     S._push_event(job, event)
+
+
+def _drop_stale_pending() -> None:
+    """Cancel uploads nobody started, so they cannot lock the queue for everyone."""
+    with S._jobs_lock, _running_lock:
+        pending = [
+            (jid, job.created_at)
+            for jid, job in S._jobs.items()
+            if job.state == S.JobState.queued and jid not in _running
+        ]
+        # Running jobs also count against MAX_QUEUE.
+        capacity = S.MAX_QUEUE - len(_running)
+        dropped = [S._jobs[jid] for jid in rules.stale_pending(pending, time.time(), capacity)]
+        for job in dropped:
+            job.state = S.JobState.cancelled
+    for job in dropped:  # outside the locks; tells a still-open page to stop waiting
+        S._push_event(job, {"type": "cancelled", "message": "cancelled"})
 
 
 def run_job(job_id: str) -> str:
@@ -213,7 +237,7 @@ async def demo_guard(request: Request, call_next):
     guarded = path.startswith("/api/") or path == "/mcp"
     if guarded and not rules.allowed(request.method, path):
         return JSONResponse(
-            {"detail": rules.blocked_reason(path)},
+            {"detail": rules.blocked_reason(path, S._prefer_locale(request))},
             status_code=403,
             headers={"X-Demo-Blocked": "1"},
         )
@@ -237,8 +261,13 @@ async def demo_guard(request: Request, call_next):
 
 
 @app.get("/demo/demo.js")
-def demo_js() -> FileResponse:
-    return FileResponse(Path(__file__).with_name("demo.js"), media_type="text/javascript")
+def demo_js(request: Request) -> Response:
+    script = Path(__file__).with_name("demo.js").read_text("utf-8")
+    return Response(
+        script.replace("__DEMO_LANG__", S._prefer_locale(request)),
+        media_type="text/javascript",
+        headers={"Cache-Control": "no-store"},  # differs per visitor language
+    )
 
 
 @app.get("/demo/sample.png")
@@ -249,7 +278,9 @@ def sample() -> FileResponse:
 
 
 @app.post("/api/jobs")
-async def create_job(file: UploadFile = File(...), settings: str = Form("{}")) -> dict:
+async def create_job(
+    request: Request, file: UploadFile = File(...), settings: str = Form("{}")
+) -> dict:
     try:
         clean = rules.clean_settings(json.loads(settings or "{}"))
         with Image.open(file.file) as image:
@@ -266,8 +297,11 @@ async def create_job(file: UploadFile = File(...), settings: str = Form("{}")) -
         rules.check_output(*resolve_scale_and_targets(probe, width, height))
     except HTTPException:
         raise
+    except rules.Refused as exc:
+        raise HTTPException(400, exc.text(S._prefer_locale(request))) from exc
     except Exception as exc:  # noqa: BLE001 — bad JSON, unreadable image, over limit
         raise HTTPException(400, str(exc)) from exc
+    _drop_stale_pending()
     created = await job_routes.create_job(file=file, settings=json.dumps(clean))
     return {"id": created["id"]}
 
@@ -276,6 +310,7 @@ async def create_job(file: UploadFile = File(...), settings: str = Form("{}")) -
 def cancel_job(job_id: str) -> dict:
     job = S._get_job(job_id)
     job.cancel_event.set()
+    (job.job_dir / rules.CANCEL_FLAG).touch()
     if job.state == S.JobState.queued:
         _finish(job, S.JobState.cancelled, {"type": "cancelled", "message": "cancelled"})
     return {"id": job_id, "state": job.state.value}

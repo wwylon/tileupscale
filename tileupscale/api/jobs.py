@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import queue
 import shutil
 import threading
 import uuid
@@ -12,9 +11,11 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 
 from tileupscale.api import deps as D
+from tileupscale.api.uploads import read_upload
 from tileupscale.schema import JobSettings
 
 router = APIRouter()
@@ -68,15 +69,15 @@ async def create_job(
             "Rasterize to PNG, TIFF, or another supported bitmap format first.",
         )
     input_path = job_dir / f"input{suffix}"
-    content = await file.read()
-    if len(content) > D.MAX_UPLOAD_BYTES:
-        shutil.rmtree(job_dir, ignore_errors=True)
-        raise HTTPException(
-            413, f"Upload exceeds limit of {D.MAX_UPLOAD_BYTES} bytes"
-        )
-    input_path.write_bytes(content)
     try:
-        D._make_preview(input_path, job_dir / "preview.png")
+        content = await read_upload(file, D.MAX_UPLOAD_BYTES)
+    except HTTPException:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        raise
+    # Decoding and resizing block: keep them off the event loop.
+    await run_in_threadpool(input_path.write_bytes, content)
+    try:
+        await run_in_threadpool(D._make_preview, input_path, job_dir / "preview.png")
     except Exception:  # noqa: BLE001
         try:
             shutil.copy(input_path, job_dir / "preview.png")
@@ -236,16 +237,17 @@ async def job_events(job_id: str) -> StreamingResponse:
     job = D._get_job(job_id)
 
     async def stream() -> Any:
+        seen = 0
         while True:
-            try:
-                ev = await asyncio.to_thread(job.events.get, True, 30.0)
-            except queue.Empty:
+            batch = await asyncio.to_thread(job.events.after, seen, 30.0)
+            if not batch:
                 yield ": keepalive\n\n"
                 continue
-            payload = json.dumps(ev)
-            yield f"data: {payload}\n\n"
-            if ev.get("type") in ("done", "error", "cancelled"):
-                break
+            for seq, ev in batch:
+                seen = seq
+                yield f"data: {json.dumps(ev)}\n\n"
+                if ev.get("type") in ("done", "error", "cancelled"):
+                    return
 
     return StreamingResponse(stream(), media_type="text/event-stream")
 
@@ -260,7 +262,8 @@ def job_cancel(job_id: str) -> dict[str, str]:
         job.cancel_event.set()
         # Queued jobs never reach the worker's cancel check until dequeued —
         # mark cancelled now so MAX_QUEUE slots free immediately.
-        if job.state == D.JobState.queued:
+        never_started = job.state == D.JobState.paused and job.run_started_at is None
+        if job.state == D.JobState.queued or never_started:
             job.state = D.JobState.cancelled
             D._push_event(
                 job, {"type": "cancelled", "pct": job.last_pct, "message": "cancelled"}
@@ -308,9 +311,11 @@ def job_resume(job_id: str) -> dict[str, str]:
         if job.pause_started_at is not None:
             job.paused_seconds += max(0.0, time.time() - job.pause_started_at)
             job.pause_started_at = None
-        job.state = D.JobState.running
+        # Paused before the worker picked it up: it is still waiting its turn.
+        waiting = job.run_started_at is None
+        job.state = D.JobState.queued if waiting else D.JobState.running
     D._push_event(job, {"type": "resumed", "pct": job.last_pct, "message": "resumed"})
-    return {"status": "running"}
+    return {"status": job.state.value}
 
 @router.post("/api/jobs/{job_id}/resume-checkpoint")
 def job_resume_checkpoint(job_id: str) -> dict[str, str]:
@@ -358,13 +363,10 @@ def job_resume_checkpoint(job_id: str) -> dict[str, str]:
         live.error = None
         live.output_path = None
         live.state = D.JobState.queued
+        live.run_started_at = None
         live.resume_from_checkpoint = True
         live.last_pct = float(ck.get("pct_approx") or 0)
-        try:
-            while True:
-                live.events.get_nowait()
-        except queue.Empty:
-            pass
+        live.events.clear()
         job = live
     # Outside the lock — _ensure_worker also takes _jobs_lock (non-reentrant).
     D._ensure_worker()

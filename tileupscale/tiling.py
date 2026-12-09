@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections import OrderedDict
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 from tqdm import tqdm
@@ -339,7 +339,8 @@ def tiled_upscale(
                 u = u / 255.0
             elif not float_pipeline and np.issubdtype(upscaled.dtype, np.floating):
                 u = u * 255.0
-            _canvas[local_y : local_y + oh, ox : ox + ow] += u * mask
+            u *= mask  # u is our own copy: no second full-tile temporary
+            _canvas[local_y : local_y + oh, ox : ox + ow] += u
             _weight_map[local_y : local_y + oh, ox : ox + ow] += mask
             if on_tile is not None:
                 on_tile(_yi * len(x_starts) + xi, total_tiles)
@@ -380,9 +381,10 @@ def tiled_upscale(
             if float_pipeline:
                 result[flush_row:finalize_end] = np.clip(canvas[:local_end], 0.0, 1.0)
             else:
-                result[flush_row:finalize_end] = np.clip(
-                    canvas[:local_end], 0, 255
-                ).astype(np.uint8)
+                # Round (not truncate), as the Torch tile path does.
+                done = canvas[:local_end]
+                np.clip(np.rint(done, out=done), 0, 255, out=done)
+                result[flush_row:finalize_end] = done.astype(np.uint8)
             flush_row = finalize_end
             if isinstance(result, np.memmap) or getattr(result, "filename", None):
                 result.flush()

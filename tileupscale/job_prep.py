@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 import click
 import numpy as np
@@ -32,6 +33,7 @@ from .io_utils import (
     load_rgba_with_meta,
     resolve_output_bit_depth,
     save_image,
+    to_uint8,
 )
 from .naming import resolve_output_path
 from .schema import FilterSettings
@@ -131,9 +133,7 @@ def prepare_job(
     # PIL filters expect uint8; round-trip float01 when preserving bit depth.
     was_float = np.issubdtype(img.dtype, np.floating)
     if was_float and any_pre_filters(filters):
-        img = apply_pre_filters(
-            (np.clip(img, 0.0, 1.0) * 255.0).round().astype(np.uint8), filters
-        )
+        img = apply_pre_filters(to_uint8(img), filters)
         img = img.astype(np.float32) / 255.0
     else:
         img = apply_pre_filters(img, filters)
@@ -217,10 +217,7 @@ def finalize_result(
         on_progress({"type": "filters", "pct": 0.97, "message": "Applying filters…"})
     result_was_float = np.issubdtype(result.dtype, np.floating)
     if result_was_float and any_post_filters(prep.filters):
-        result = apply_post_filters(
-            (np.clip(result, 0.0, 1.0) * 255.0).round().astype(np.uint8),
-            prep.filters,
-        )
+        result = apply_post_filters(to_uint8(result), prep.filters)
         result = result.astype(np.float32) / 255.0
     else:
         result = apply_post_filters(result, prep.filters)
@@ -231,11 +228,8 @@ def finalize_result(
         a = np.asarray(out_alpha)
         if a.ndim == 3:
             a = a[:, :, 0]
-        if np.issubdtype(a.dtype, np.floating):
-            a = (np.clip(a, 0.0, 1.0) * 255.0).round().astype(np.uint8)
-        elif a.dtype == np.uint16:
-            a = (a.astype(np.float32) / 65535.0 * 255.0).round().astype(np.uint8)
-        a = np.ascontiguousarray(a, dtype=np.uint8)
+        # Keep float / uint16 alpha: save_image converts to the output depth.
+        a = np.ascontiguousarray(a)
         if pad:
             padded_h = prep.content_h + 2 * pad
             padded_w = prep.content_w + 2 * pad
@@ -245,7 +239,9 @@ def finalize_result(
             elif margins is not None:
                 # SR'd to padded output size — use the same margins as RGB.
                 a = unwrap_seamless(a, pad, margins=margins)
-        if a.shape[0] != result.shape[0] or a.shape[1] != result.shape[1]:
+        if a.shape[:2] != result.shape[:2] and a.dtype != np.uint8:
+            a = lanczos_resize(a, result.shape[1], result.shape[0])
+        elif a.shape[:2] != result.shape[:2]:
             from PIL import Image
 
             a = np.array(

@@ -20,14 +20,18 @@ from fastapi.responses import (
 )
 from pydantic import BaseModel, Field
 
+from . import __version__
+from .api.guard import install_guard
 from .cli import settings_to_cli
 from .config import UpscaleConfig
 from .data_paths import DATA_ROOT
 from .engine import execute
+from .events import EventLog
 from .models import (
     DEFAULT_WEIGHTS_DIR,
     all_models,
     model_status,
+    weights_path,
 )
 from .schema import LANGUAGE_CATALOG, JobSettings, ModelInfo
 from .tiling import JobCancelled
@@ -69,7 +73,8 @@ if _models_override:
 
     _models_mod.DEFAULT_WEIGHTS_DIR = Path(_models_override)
 
-app = FastAPI(title="Upscale", version="0.5.1")
+app = FastAPI(title="Upscale", version=__version__)
+install_guard(app, lambda: MAX_UPLOAD_BYTES)
 
 
 class JobState(str, Enum):
@@ -88,7 +93,7 @@ class JobRecord:
     input_path: Path
     settings: JobSettings
     state: JobState = JobState.queued
-    events: queue.Queue[dict[str, Any]] = field(default_factory=queue.Queue)
+    events: EventLog = field(default_factory=EventLog)
     cancel_event: threading.Event = field(default_factory=threading.Event)
     pause_event: threading.Event = field(default_factory=threading.Event)
     output_path: Path | None = None
@@ -320,6 +325,9 @@ def _run_job(job_id: str) -> None:
         job = _jobs.get(job_id)
         if job is None:
             return
+        # A stale duplicate queue entry (cancel, then resume) must not run twice.
+        if job.state not in (JobState.queued, JobState.paused):
+            return
         # Cancelled while still queued — do not load models / start work.
         if job.cancel_event.is_set():
             job.state = JobState.cancelled
@@ -327,9 +335,10 @@ def _run_job(job_id: str) -> None:
                 job, {"type": "cancelled", "pct": 0, "message": "cancelled"}
             )
             return
-        job.state = JobState.running
+        paused = job.pause_event.is_set()  # paused while still queued
+        job.state = JobState.paused if paused else JobState.running
         job.run_started_at = time.time()
-        job.pause_started_at = None
+        job.pause_started_at = job.run_started_at if paused else None
         job.paused_seconds = 0.0
     out_path = job.job_dir / f"result{_output_suffix(job.settings)}"
     resume_ck = bool(job.resume_from_checkpoint)
@@ -459,9 +468,7 @@ def _model_info_list(weights_dir: Path | None = None) -> list[ModelInfo]:
     for name, meta in sorted(catalog.items()):
         source = "external" if meta.get("external") else "built-in"
         status = model_status(name, wdir)
-        url_path = (meta.get("url") or "").split("?")[0]
-        ext = Path(url_path).suffix or ".pth"
-        dest = wdir / f"{name}{ext}"
+        dest = weights_path(name, meta, wdir)
         size_bytes = meta.get("size_bytes")
         if size_bytes is None and dest.is_file():
             size_bytes = dest.stat().st_size
@@ -612,15 +619,16 @@ def _get_job(job_id: str) -> JobRecord:
     return job
 
 
+_JOB_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
 def _safe_job_dir(job_id: str) -> Path:
-    """Resolve job dir; reject path traversal."""
-    if (
-        not job_id
-        or ".." in job_id
-        or "/" in job_id
-        or "\\" in job_id
-        or job_id.startswith("compare-")
-    ):
+    """Resolve job dir; reject path traversal.
+
+    An allow-list, so ``C:`` (a drive-relative path on Windows), dots and
+    separators can never reach the filesystem.
+    """
+    if not _JOB_ID_RE.fullmatch(job_id) or job_id.startswith("compare-"):
         raise HTTPException(400, "Invalid job id")
     return JOBS_ROOT / job_id
 

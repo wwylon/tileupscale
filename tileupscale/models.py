@@ -421,6 +421,14 @@ def auto_tile_size(
     return max(128, min(tile, max_cap))
 
 
+def weights_path(name: str, meta: dict, weights_dir: Path) -> Path:
+    """Where a model's weights live (external ``path`` entries win)."""
+    if meta.get("path"):
+        return Path(meta["path"])
+    url_path = (meta.get("url") or "").split("?")[0]
+    return weights_dir / f"{name}{Path(url_path).suffix or '.pth'}"
+
+
 def ensure_model(name: str, weights_dir: Path = DEFAULT_WEIGHTS_DIR) -> Path:
     """Download model if missing or corrupt; return path to the weights file."""
     weights_dir.mkdir(parents=True, exist_ok=True)

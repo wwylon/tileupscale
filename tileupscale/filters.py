@@ -65,7 +65,6 @@ def any_pre_filters(settings: FilterSettings) -> bool:
         settings.pre_denoise > 0
         or settings.jpeg_clean > 0
         or settings.deblur > 0
-        or settings.seamless
     )
 
 

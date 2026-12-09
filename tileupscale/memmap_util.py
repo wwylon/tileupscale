@@ -27,17 +27,17 @@ def materialize(arr: np.ndarray) -> np.ndarray:
     return np.asarray(arr)
 
 
-def spill_uint8_rows(
+def spill_rows(
     arr: np.ndarray,
     dest: Path | str | BinaryIO,
     *,
     chunk: int = 64,
 ) -> None:
-    """Write ``arr`` as contiguous uint8, ``chunk`` rows at a time.
+    """Write ``arr`` as raw bytes in its own dtype, ``chunk`` rows at a time.
 
     ``dest`` may be a filesystem path (opened ``wb``) or an open binary file.
     """
-    src = np.ascontiguousarray(arr, dtype=np.uint8)
+    src = np.asarray(arr)
     step = max(1, int(chunk))
     own = False
     if hasattr(dest, "write"):

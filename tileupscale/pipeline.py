@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import gc
 import importlib.util
+import re
 import tempfile
 import time
 import warnings
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import numpy as np
 from tqdm import tqdm
@@ -17,7 +18,7 @@ from tqdm import tqdm
 # make_infer_fn kept as module attr for tests that monkeypatch pipeline.make_infer_fn.
 from .backends.torch_infer import make_infer_fn  # noqa: F401
 from .geometry import compute_passes, resolve_model_scale
-from .io_utils import lanczos_resize
+from .io_utils import lanczos_resize, to_uint8
 from .tiling import JobCancelled, tiled_upscale
 
 __all__ = [
@@ -48,11 +49,16 @@ def _torch_available() -> bool:
     return importlib.util.find_spec("torch") is not None
 
 
+# Torch, ONNX Runtime and DirectML wording. "oom" only as a word, not in "zoom".
+_OOM_TEXT = re.compile(
+    r"out of memory|\boom\b|failed to allocate|e_outofmemory|not enough memory", re.I
+)
+
+
 def _is_oom(exc: BaseException) -> bool:
     if isinstance(exc, MemoryError):
         return True
-    msg = str(exc).lower()
-    if "out of memory" in msg or "oom" in msg:
+    if _OOM_TEXT.search(str(exc)):
         return True
     if _torch_available():
         import torch
@@ -275,9 +281,7 @@ def run(
                     preview = _materialize(preview)
                 art = job_dir / f"pass_{p + 1}.png"
                 prev = np.asarray(preview)
-                if np.issubdtype(prev.dtype, np.floating):
-                    prev = (np.clip(prev, 0.0, 1.0) * 255.0).round().astype(np.uint8)
-                Image.fromarray(prev).save(art)
+                Image.fromarray(to_uint8(prev)).save(art)
                 if on_progress:
                     on_progress(
                         {
@@ -304,19 +308,15 @@ def run(
                         if tmp_dir is None:
                             tmp_dir = tempfile.TemporaryDirectory(prefix="upscale_")
                         spill_root = Path(tmp_dir.name)
-                    spill_path = Path(spill_root) / f"pass_{p + 1}_spill.uint8.mmap"
                     arr = _materialize(current)
-                    shape = tuple(arr.shape)
-                    mm = np.memmap(spill_path, dtype=np.uint8, mode="w+", shape=shape)
-                    step = max(1, 64)
-                    for y0 in range(0, shape[0], step):
-                        y1 = min(shape[0], y0 + step)
-                        mm[y0:y1] = arr[y0:y1]
+                    shape, dtype = tuple(arr.shape), arr.dtype
+                    spill_path = Path(spill_root) / f"pass_{p + 1}_spill.{dtype.name}.mmap"
+                    mm = np.memmap(spill_path, dtype=dtype, mode="w+", shape=shape)
+                    for y0 in range(0, shape[0], 64):
+                        mm[y0 : y0 + 64] = arr[y0 : y0 + 64]
                     mm.flush()
                     del current, arr, mm
-                    current = np.memmap(
-                        spill_path, dtype=np.uint8, mode="r", shape=shape
-                    )
+                    current = np.memmap(spill_path, dtype=dtype, mode="r", shape=shape)
 
         pass_bar.set_description("Done")
         pass_bar.close()

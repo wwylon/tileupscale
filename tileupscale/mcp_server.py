@@ -43,15 +43,17 @@ def _clear_job(job_id: str) -> None:
 
 
 def _execute_and_learn(cfg: Any) -> Path:
-    """Run ``execute`` and feed the measured speed back into time estimates."""
-    import time
+    from .speed_stats import run_and_learn
 
-    from .speed_stats import record_cfg_run
+    return run_and_learn(cfg, execute)
 
-    start = time.monotonic()
-    out = execute(cfg)
-    record_cfg_run(cfg, time.monotonic() - start)
-    return out
+
+def batch_dest(src: Path, out_dir: Path) -> Path:
+    """Output path for a batch item that never overwrites its source."""
+    dest = out_dir / src.name
+    if dest.resolve() == src.resolve():
+        dest = out_dir / f"{src.stem}_upscaled{src.suffix}"
+    return dest
 
 
 def _cfg(
@@ -211,7 +213,7 @@ def build_mcp() -> Any:
             for src in unique:
                 if cancel.is_set():
                     return {"job_id": job_id, "status": "cancelled", "results": results}
-                dest = outd / src.name
+                dest = batch_dest(src, outd)
                 cfg = _cfg(
                     str(src),
                     str(dest),
@@ -241,11 +243,14 @@ def build_mcp() -> Any:
         half: bool = False,
     ) -> dict[str, Any]:
         """Compare comma-separated MODELS on crop region ``x,y,w,h``."""
-        parts = [int(x.strip()) for x in crop.split(",")]
-        if len(parts) != 4:
-            return {"status": "error", "error": "crop must be x,y,w,h"}
+        from .geometry import parse_crop
+
+        try:
+            x, y, w, h = parse_crop(crop)
+        except ValueError as exc:
+            return {"status": "error", "error": str(exc)}
         names = [m.strip() for m in models.split(",") if m.strip()]
-        rect = CropRect(x=parts[0], y=parts[1], w=parts[2], h=parts[3])
+        rect = CropRect(x=x, y=y, w=w, h=h)
         rows = run_model_compare(
             Path(input_path),
             Path(output_dir),

@@ -31,7 +31,7 @@ choice (it stays for the current tab; picking a language clears it). Regenerate
 
 ## Localization (web UI)
 
-All four pages (`index`, `simple`, `library`, `cli`) and `ui/bridge/*` / `backend-bridge.js` read their
+All four pages (`index`, `simple`, `library`, `cli`) and `ui/bridge/core.js` / `backend-bridge.js` read their
 user-visible text from one flat catalogue: `locales/en.json` (English source, key → ICU message) and
 `locales/pl.json`, served at `/api/locales/{code}`. The runtime is `ui/i18n.js`, loaded before `support.js`.
 

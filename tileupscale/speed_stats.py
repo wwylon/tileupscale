@@ -273,6 +273,16 @@ def record_from_job(
     )
 
 
+def run_and_learn(cfg: Any, run: Any) -> Any:
+    """``run(cfg)``, then feed the measured speed back into time estimates."""
+    import time
+
+    start = time.monotonic()
+    out = run(cfg)
+    record_cfg_run(cfg, time.monotonic() - start)
+    return out
+
+
 def record_cfg_run(cfg: Any, seconds: float) -> dict[str, Any] | None:
     """Learn MP/s from a finished CLI/MCP run (same sample the web jobs record).
 

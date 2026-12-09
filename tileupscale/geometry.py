@@ -22,6 +22,17 @@ def resolve_model_scale(descriptor: Any, fallback: int = 4) -> int:
         return fallback
 
 
+def parse_crop(text: str) -> tuple[int, int, int, int]:
+    """``"x,y,w,h"`` → ints; raises ValueError with a readable message."""
+    parts = [p.strip() for p in str(text).split(",")]
+    if len(parts) != 4 or not all(p.lstrip("-").isdigit() for p in parts):
+        raise ValueError("crop must be x,y,w,h (whole numbers)")
+    x, y, w, h = (int(p) for p in parts)
+    if x < 0 or y < 0 or w <= 0 or h <= 0:
+        raise ValueError("crop needs non-negative x,y and positive w,h")
+    return x, y, w, h
+
+
 def compute_passes(scale: float, model_scale: int = 4) -> int:
     if scale <= 1.0:
         return 0

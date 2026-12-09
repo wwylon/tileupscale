@@ -314,14 +314,14 @@ def _common_options(fn):
 
 
 def _parse_crop(crop: str | None) -> tuple[int, int, int, int] | None:
+    from .geometry import parse_crop
+
     if not crop:
         return None
-    parts = [int(x.strip()) for x in crop.split(",")]
-    if len(parts) != 4:
-        raise click.UsageError("--crop must be x,y,w,h")
-    if parts[2] <= 0 or parts[3] <= 0 or parts[0] < 0 or parts[1] < 0:
-        raise click.UsageError("--crop requires non-negative x,y and positive w,h")
-    return parts[0], parts[1], parts[2], parts[3]
+    try:
+        return parse_crop(crop)
+    except ValueError as exc:
+        raise click.UsageError(f"--{exc}") from exc
 
 
 def _apply_gpu_preset(kw: dict) -> None:
@@ -348,15 +348,9 @@ def _apply_gpu_preset(kw: dict) -> None:
 
 
 def _execute_and_learn(cfg: UpscaleConfig) -> Path:
-    """Run ``execute`` and feed the measured speed back into time estimates."""
-    import time
+    from .speed_stats import run_and_learn
 
-    from .speed_stats import record_cfg_run
-
-    start = time.monotonic()
-    out = execute(cfg)
-    record_cfg_run(cfg, time.monotonic() - start)
-    return out
+    return run_and_learn(cfg, execute)
 
 
 def _execute_with_events(cfg: UpscaleConfig) -> None:
@@ -743,8 +737,8 @@ def compare_cmd(
     from .compare import compare_models, make_contact_sheet
     from .schema import CropRect
 
-    parts = [int(x) for x in crop.split(",")]
-    rect = CropRect(x=parts[0], y=parts[1], w=parts[2], h=parts[3])
+    x, y, w, h = _parse_crop(crop)
+    rect = CropRect(x=x, y=y, w=w, h=h)
     names = [m.strip() for m in models.split(",") if m.strip()]
     results = compare_models(
         input, output_dir, models=names, crop=rect, scale=scale, device=device, half=half

@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from tileupscale.api import deps as D
+from tileupscale.api.uploads import read_upload
 from tileupscale.tiling import JobCancelled
 
 router = APIRouter()
@@ -35,7 +36,7 @@ def api_zip(body: ZipBody) -> Response:
         raise HTTPException(400, "too many jobs")
     buf = io.BytesIO()
     added = 0
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as zf:
         for jid in body.job_ids:
             result: Path | None = None
             with D._jobs_lock:
@@ -180,10 +181,11 @@ async def api_compare(
             "Rasterize to PNG, TIFF, or another supported bitmap format first.",
         )
     input_path = run_dir / f"input{suffix}"
-    content = await file.read()
-    if len(content) > D.MAX_UPLOAD_BYTES:
+    try:
+        content = await read_upload(file, D.MAX_UPLOAD_BYTES)
+    except HTTPException:
         shutil.rmtree(run_dir, ignore_errors=True)
-        raise HTTPException(413, f"Upload exceeds limit of {D.MAX_UPLOAD_BYTES} bytes")
+        raise
     input_path.write_bytes(content)
     crop = CropRect(
         x=int(cb.crop.get("x", 0)),

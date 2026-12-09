@@ -38,7 +38,7 @@ def nchw_float_to_hwc(out: np.ndarray, *, as_uint8: bool = True) -> np.ndarray:
         arr = arr[0]
     arr = np.transpose(arr, (1, 2, 0))
     if as_uint8:
-        return np.clip(arr * 255.0, 0, 255).astype(np.uint8)
+        return np.clip(np.rint(arr * 255.0), 0, 255).astype(np.uint8)
     return np.clip(arr, 0.0, 1.0)
 
 

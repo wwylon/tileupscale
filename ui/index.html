@@ -349,7 +349,7 @@ class Component extends DCLogic {
     device:'auto', tile:'auto', overlap:32, half:false, tiff:'lzw', status:'idle', pct:0, stage:'', drag:false, split:50, zoom:1, history:[],filt:{denoise:{on:false,v:30},jpeg:{on:false,v:40},deblur:{on:false,v:35},edge:{on:false,v:25},grain:{on:false,v:10},color:{on:false,v:25},halo:{on:false,v:40}},cpx:0,cpy:0,cmpBig:false,fixing:null,paused:false,interrupted:null,helpOpen:false,helpIdx:0,helpSide:'right',files:[],activeId:null,bidx:0,theme:'dark',fsize:'normal',lang:(i18n.isQa?'en':i18n.locale),setOpen:false,cmp:[],cmpZ:1,cmpSel:['RealESRGAN_x4plus','4x-UltraSharp','realesr-general-x4v3','4x-spanx4-ch48'],cmpAlgoSel:[],blocked:false,px:0,py:0,tool:'select',dpi:300,dw:0,dh:0,test:false,cropSize:128,cx:.5,cy:.5,fmt:'auto',q:90,denoise:0.5,added:[],method:'neural',algorithm:'lanczos3',hasAlpha:false,vecEngine:'vtracer',vecMode:'spline',vecColors:6,vecSpeckle:4,vecCorners:60,vecTrace:1024,hiddenModels:[],cmpIncludeFilters:false,suggestReason:'',suggestModel:null,onnxBanner:true,modelMeta:{} };
   ALGOS=[['nearest',i18n.t('algo.nearest.label'),'builtin'],['bilinear',i18n.t('algo.bilinear.label'),'builtin'],['bicubic',i18n.t('algo.bicubic.label'),'builtin'],['lanczos2',i18n.t('algo.lanczos2.label'),'builtin'],['lanczos3',i18n.t('algo.lanczos3.label'),'builtin'],['texture_residual',i18n.t('algo.texture_residual.label'),'paper'],['vectorize_scale',i18n.t('algo.vectorize_scale.label'),'paper']];
   ALGO_DESC={nearest:i18n.t('algo.nearest.desc'),bilinear:i18n.t('algo.bilinear.desc'),bicubic:i18n.t('algo.bicubic.desc'),lanczos2:i18n.t('algo.lanczos2.desc'),lanczos3:i18n.t('algo.lanczos3.desc'),texture_residual:i18n.t('algo.texture_residual.desc'),vectorize_scale:i18n.t('algo.vectorize_scale.desc')};
-  algoList(){return (this.state.apiAlgorithms&&this.state.apiAlgorithms.length)?this.state.apiAlgorithms:this.ALGOS.map(([n,l,g])=>({name:n,label:l,group:g||'builtin',description:this.ALGO_DESC[n]||''}));}
+  algoList(){const own=this.ALGOS.map(([n,l,g])=>({name:n,label:l,group:g||'builtin',description:this.ALGO_DESC[n]||''}));const api=this.state.apiAlgorithms;if(!api||!api.length)return own;return api.map(a=>{const t=own.find(x=>x.name===a.name);return t?{...a,label:t.label,description:t.description}:a;});}
   algoSelectOptions(){const list=this.algoList(), order=['builtin','paper','plugin'], labels={builtin:'── '+i18n.t('algo.group.builtin')+' ──',paper:'── '+i18n.t('algo.group.paper')+' ──',plugin:'── '+i18n.t('algo.group.plugin')+' ──'}; const out=[]; for(const g of order){const opts=list.filter(a=>(a.group||'builtin')===g); if(!opts.length)continue; out.push({name:'',label:labels[g]||('── '+g+' ──'),disabled:true}); for(const a of opts)out.push({name:a.name,label:a.label,disabled:false});} const rest=list.filter(a=>!order.includes(a.group||'builtin')); if(rest.length){out.push({name:'',label:'── '+i18n.t('algo.group.other')+' ──',disabled:true}); for(const a of rest)out.push({name:a.name,label:a.label,disabled:false});} return out;}
   base(){const a=this.state.added.find(x=>x[0]===this.state.model);return a?a[4]:4;}
   eff(){const s=this.state;return s.test&&s.w?[Math.min(s.cropSize,s.w),Math.min(s.cropSize,s.h)]:[s.w,s.h];}
@@ -642,10 +642,6 @@ class Component extends DCLogic {
 </script>
 
 <script src="/ui/bridge/core.js"></script>
-<script src="/ui/bridge/session.js"></script>
-<script src="/ui/bridge/jobs.js"></script>
-<script src="/ui/bridge/compare.js"></script>
-<script src="/ui/bridge/estimate.js"></script>
 <script src="/ui/backend-bridge.js?v=nofilt1"></script>
 <script>if(window.UpscaleBackend)window.UpscaleBackend.rememberView('advanced');</script>
 

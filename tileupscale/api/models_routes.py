@@ -6,8 +6,10 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from tileupscale.api import deps as D
+from tileupscale.api.uploads import read_upload
 from tileupscale.models import (
     DEFAULT_WEIGHTS_DIR,
     add_external_model,
@@ -64,13 +66,11 @@ async def api_models_upload(
     suffix = Path(file.filename or "model.pth").suffix.lower() or ".pth"
     if suffix not in (".pth", ".pt", ".safetensors", ".onnx"):
         raise HTTPException(400, f"Unsupported weights extension: {suffix}")
-    content = await file.read()
-    if len(content) > D.MAX_UPLOAD_BYTES:
-        raise HTTPException(413, f"Upload exceeds limit of {D.MAX_UPLOAD_BYTES} bytes")
-    digest = hashlib.sha256(content).hexdigest()
+    content = await read_upload(file, D.MAX_UPLOAD_BYTES)
+    digest = await run_in_threadpool(lambda: hashlib.sha256(content).hexdigest())
     DEFAULT_WEIGHTS_DIR.mkdir(parents=True, exist_ok=True)
     dest = DEFAULT_WEIGHTS_DIR / f"{raw_name}{suffix}"
-    dest.write_bytes(content)
+    await run_in_threadpool(dest.write_bytes, content)
     try:
         entry = add_external_model(
             raw_name,
