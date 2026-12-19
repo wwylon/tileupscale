@@ -6,30 +6,43 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![tileupscale MCP server](https://glama.ai/mcp/servers/wwylon/tileupscale/badges/score.svg)](https://glama.ai/mcp/servers/wwylon/tileupscale)
 
-**Upscale images to 16K+ & BigTIFF locally. A 48-megapixel result (8000x6000) runs on a 6 GB GPU, and tiles blend to within 5/255 of a single pass. No cloud uploads.**
+**Local AI image upscaler for photos, art and scans. It is also an MCP server your AI agent can call. No account, no cloud: nothing leaves your machine except the one-time model download.**
 
-`tileupscale` is a local AI upscaler & MCP server: multi-pass Real-ESRGAN / HAT / SPAN (via [spandrel](https://github.com/chaiNNer-org/spandrel)) with VRAM-safe feather-blended tiles, seamless texture wrap, strip checkpoints, and crop comparison. Preserve alpha, export BigTIFF, and run from the **CLI**, Python, a local **Web UI**, or **MCP**. Nothing leaves your machine except the one-time model download.
+[Download](#download) · [Try it in the browser](https://huggingface.co/spaces/wwylon/tileupscale) · [Models](#models) · [Use with AI agents](#use-with-ai-agents) · [Docs](#documentation) · [tileupscale.dev](https://tileupscale.dev/)
 
-Homepage: [tileupscale.dev](https://tileupscale.dev/)
+![Detail crops x8: source crop, bicubic, tileupscale](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x8.png)
 
-![tileupscale hero](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/hero.jpg)
+<sub>Each panel is source crop, then bicubic, then tileupscale, from the SPAN model on a 6 GB GPU. The teal "display x2" is only a nearest-neighbour zoom of the view. More crops (x16, x32): [docs/assets](docs/assets).</sub>
 
-![tileupscale brand](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/brand-wordmark.jpg)
+## Why tileupscale
 
-## Install
+- **Big outputs on small GPUs:** a 48-megapixel result (8000x6000) runs on a 6 GB card. Tiles overlap and are feather-blended, and the result stays within 5/255 of a single pass.
+- **Exact sizes:** `--scale 3.5`, `--target-size 8000`, or a print size such as `60x90cm` at 300 dpi. Output up to about 200 megapixels, BigTIFF when needed.
+- **Works without a GPU:** CPU mode and the fast SPAN model are first-class.
+- **Agent-ready:** an MCP server with `inspect_image`, `estimate_upscale` and background jobs you can poll and cancel.
+- **Private:** no telemetry, no uploads.
+
+## Download
+
+| You want | Get it | Notes |
+|---|---|---|
+| Windows app, no Python | `tileupscale-*-windows-setup-slim.exe` or `-portable-slim.zip` from [Releases](https://github.com/wwylon/tileupscale/releases) | PyTorch-free build (ONNX Runtime); fetches the fast SPAN model on first use. Not code-signed yet: choose More info, then Run anyway. |
+| Any system, full feature set | `pip install tileupscale` or `pipx install tileupscale` | Pulls PyTorch (large, slow first install). |
+| Agents, no install step | `uvx tileupscale mcp` | See [Use with AI agents](#use-with-ai-agents). |
+| Try it first | [Hugging Face Space](https://huggingface.co/spaces/wwylon/tileupscale) | Small demo on shared hardware. |
 
 ```bash
-pip install tileupscale     # CLI, web UI and MCP server; or: pipx install tileupscale
+pip install tileupscale
 tileupscale setup           # download the default model, check the GPU
 ```
+
+<!-- mcp-name: io.github.wwylon/tileupscale -->
 
 **First win, pick a surface:**
 
 | CLI | Web UI | MCP (agents) |
 |---|---|---|
-| `tileupscale in.png out.png --scale 4` | `tileupscale serve` → http://127.0.0.1:8787/en/ | `tileupscale mcp` (stdio) |
-
-<!-- mcp-name: io.github.wwylon/tileupscale -->
+| `tileupscale in.png out.png --scale 4` | `tileupscale serve` then http://127.0.0.1:8787/en/ | `tileupscale mcp` (stdio) |
 
 ```bash
 tileupscale input.png output.png --scale 4 --cpu
@@ -38,19 +51,37 @@ tileupscale batch ./in ./out --scale 4
 tileupscale watch ./in ./out --scale 4   # poll for new files
 ```
 
-The pip install pulls PyTorch (large, slow first install). A PyTorch-free Windows desktop build (ONNX Runtime) is on [Releases](https://github.com/wwylon/tileupscale/releases) (`*-windows-setup-slim.exe` / portable zip); it downloads the SPAN model on first use. Build from source: [docs/develop.md](docs/develop.md).
+Build from source: [docs/develop.md](docs/develop.md).
 
 > Package, import and command are all `tileupscale`. The old `upscale` command and `import upscale` still work but are deprecated.
 
-## Proof — detail crops
+## Models
 
-Each panel is three columns: **source crop** → **bicubic** → **tileupscale** (two detail rows). Teal **display ×2** is nearest-neighbor view zoom only. Higher scales use smaller crops (96 → 48 → 24 px). Model **`4x-spanx4-ch48`** (SPAN) — fits a **6 GB** GPU with tiled inference.
+Models are not bundled: each downloads from its publisher on first use and is checked against a pinned SHA-256. They keep their own licences, see [docs/model-licensing.md](docs/model-licensing.md). `tileupscale suggest in.png` picks one for an image.
 
-![Detail crops ×8](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x8.png)
+| Model | Best for |
+|---|---|
+| `RealESRGAN_x4plus` (default) | Photos, general purpose |
+| `realesr-general-wdn-x4v3` | Noisy or compressed photos |
+| `RealESRGAN_x4plus_anime_6B` | Anime, drawings, illustration |
+| `4x-spanx4-ch48` (`--fast`) | Fast and light; good on CPU and small GPUs |
+| `4xNomosUni_span_multijpg` | JPEG-compressed photos, fast |
+| `HAT-Real_GAN_sharper` | Highest fidelity; slow and heavy |
 
-![Detail crops ×16](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x16.png)
+More (UltraSharp, ClearReality, Real-ESRGAN variants) in `tileupscale models list`; your own via `tileupscale models add`.
 
-![Detail crops ×32](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x32.png)
+## Tested on
+
+| Machine | Model | Result | Time (whole command) |
+|---|---|---|---|
+| Windows 11, Intel Core Ultra 7 155H (22 threads), 64 GB RAM, **CPU only** | `4x-spanx4-ch48` (`--fast`) | 1024 x 683 to 4096 x 2732 (4x) | 65 s |
+| same | `RealESRGAN_x4plus` | 512 x 341 to 2048 x 1364 (4x) | 226 s |
+| NVIDIA RTX 1000 Ada Laptop, 6 GB, any model | | not measured in this release | |
+| macOS (Apple silicon), Linux, AMD GPUs | | not measured | |
+
+Times are wall clock for one command, including start-up and loading the model, on one run each. Do not read them as benchmarks of the model alone. A GPU is much faster; we have not yet published GPU timings.
+
+Full notes and what has not been measured: [docs/hardware-support.md](docs/hardware-support.md).
 
 ## Web UI
 
@@ -122,6 +153,7 @@ execute(UpscaleConfig(input="in.png", output="out.png", scale=4, cpu=True))
 
 - [CLI reference](docs/cli.md)
 - [HTTP and MCP API](docs/api.md)
+- [Model licensing](docs/model-licensing.md) · [Hardware and timings](docs/hardware-support.md)
 - [Development, desktop build, layout](docs/develop.md)
 - [Android skeleton](docs/android.md)
 
@@ -136,3 +168,5 @@ uv run python scripts/cpu_smoke.py
 ```
 
 MIT licensed. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+Made by [wwylon](https://wwylon.com/).

@@ -28,3 +28,5 @@ Stdio server: `tileupscale mcp`. Tools cover upscale/batch/compare/models/system
 ## Limits
 
 ~200 megapixel output budget; BigTIFF for huge frames; no telemetry (one-time model download only).
+
+Model licences: https://github.com/wwylon/tileupscale/blob/main/docs/model-licensing.md . Hardware tested and not tested: https://github.com/wwylon/tileupscale/blob/main/docs/hardware-support.md

@@ -7,6 +7,8 @@
 - [README](https://github.com/wwylon/tileupscale/blob/main/README.md): install and quick start
 - [CLI reference](https://github.com/wwylon/tileupscale/blob/main/docs/cli.md)
 - [HTTP and MCP API](https://github.com/wwylon/tileupscale/blob/main/docs/api.md)
+- [Model licensing](https://github.com/wwylon/tileupscale/blob/main/docs/model-licensing.md): per-model licence status
+- [Hardware and timings](https://github.com/wwylon/tileupscale/blob/main/docs/hardware-support.md): what was measured and what was not
 - [Development](https://github.com/wwylon/tileupscale/blob/main/docs/develop.md)
 - [Agent notes](https://github.com/wwylon/tileupscale/blob/main/AGENTS.md)
 - [Agent skill (how to use the MCP tools)](https://github.com/wwylon/tileupscale/blob/main/skills/tileupscale/SKILL.md)

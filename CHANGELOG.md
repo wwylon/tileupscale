@@ -6,6 +6,15 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-19
+
+### Changed
+- README: plain first screen (what it is, one before/after panel, why), a Download table, a Models "best for" table and a "Tested on" table with measured CPU timings.
+
+### Added
+- Links to wwylon.com from the README, the site footer and the package URLs.
+- `docs/model-licensing.md` (licence status per model, honest about what is unverified) and `docs/hardware-support.md` (measured, run-but-not-timed, not tested).
+
 ## [0.8.5] - 2026-12-09
 
 ### Changed
