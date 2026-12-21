@@ -26,7 +26,7 @@
     "operatingSystem": "Windows, macOS, Linux",
     "url": "https://tileupscale.dev/",
     "downloadUrl": "https://pypi.org/project/tileupscale/",
-    "softwareVersion": "0.8.6",
+    "softwareVersion": "0.8.7",
     "license": "https://opensource.org/licenses/MIT",
     "description": "Local AI image upscaler & MCP server: multi-pass Real-ESRGAN/HAT/SPAN to 16K+ BigTIFF with VRAM-safe tiled blending, seamless texture mode, and crop comparison.",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -227,7 +227,7 @@
   <header class="nav">
     <nav class="wrap" aria-label="Main">
       <a class="brand" href="#top"><img src="icon.png" alt="" width="26" height="26"><span class="wm">tile<span>upscale</span></span></a>
-      <a class="pill" href="https://github.com/wwylon/tileupscale/releases/tag/v0.8.6">v0.8.6</a>
+      <a class="pill" href="https://github.com/wwylon/tileupscale/releases/tag/v0.8.7">v0.8.7</a>
       <div class="nav-links">
         <a href="#proof">Proof</a>
         <a href="#how">How it works</a>
@@ -302,6 +302,17 @@
         <div class="fact"><b>2–80 GB</b><span>GPU presets, from entry laptops to A100s. No GPU? It still runs on the CPU, just much slower</span></div>
         <div class="fact"><b>~200 MP</b><span>output budget, with BigTIFF when the long edge needs it</span></div>
         <div class="fact"><b>0 bytes</b><span>uploaded. No account, no telemetry — only a one-time, hash-verified model download</span></div>
+      </div>
+    </section>
+
+    <section id="demo" class="block" aria-label="Try it online">
+      <div class="wrap">
+        <h2 class="title" style="margin-bottom:16px">Try it in your browser first.</h2>
+        <p class="hero-sub" style="max-width:62ch">The same web app runs online as a free demo on Hugging Face. Drop in an image up to 4&nbsp;megapixels, choose one of four models and download the result, up to 8192&nbsp;px and 8×. It runs on shared hardware with a daily GPU-time limit, so adding models, comparison, benchmark and ZIP download are switched off. For big files and no uploads at all, install it locally.</p>
+        <div class="row" style="margin-top:20px">
+          <a class="btn btn-teal" href="https://huggingface.co/spaces/wwylon/tileupscale">Open the live demo</a>
+          <a class="btn btn-line" href="#install">Install locally</a>
+        </div>
       </div>
     </section>
 

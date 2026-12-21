@@ -14,6 +14,12 @@
 
 <sub>Each panel is source crop, then bicubic, then tileupscale, from the SPAN model on a 6 GB GPU. The teal "display x2" is only a nearest-neighbour zoom of the view. More crops (x16, x32): [docs/assets](docs/assets).</sub>
 
+## Try it online first
+
+**[Open the live demo on Hugging Face](https://huggingface.co/spaces/wwylon/tileupscale)**: the same web app, in your browser, with nothing to install. Drop in an image up to 4 megapixels, pick one of four models (the fast `4x-spanx4-ch48`, `RealESRGAN_x4plus`, the anime model, or `realesr-general-wdn-x4v3`) and download the result, up to 8192 px and 8x. A first visit opens with an example already upscaled.
+
+It is a demo on shared hardware (ZeroGPU, with a daily GPU-time limit per visitor), so some features are switched off: adding models, comparison, benchmark, pause and resume, ZIP download. For big files, your own models and no uploads at all, [install it](#download).
+
 ## Why tileupscale
 
 - **Big outputs on small GPUs:** a 48-megapixel result (8000x6000) runs on a 6 GB card. Tiles overlap and are feather-blended, and the result stays within 5/255 of a single pass.

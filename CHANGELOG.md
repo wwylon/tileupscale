@@ -6,6 +6,11 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-21
+
+### Changed
+- README and landing page: a central "try it online" block for the Hugging Face demo, with its limits.
+
 ## [0.8.6] - 2026-12-19
 
 ### Changed
