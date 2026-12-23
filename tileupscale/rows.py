@@ -23,16 +23,25 @@ def bands(height: int, rows: int = BAND_ROWS) -> list[tuple[int, int]]:
     return [(y, min(height, y + rows)) for y in range(0, height, rows)]
 
 
+def _two_pass(im: Image.Image, size: tuple[int, int], box) -> Image.Image:
+    """Width first, then height. Pillow 13 picks the order from the image shape, so two bands
+    of one image could be resized in a different order and not match where they meet."""
+    lanczos = Image.Resampling.LANCZOS
+    if im.width != size[0]:
+        im = im.resize((size[0], im.height), lanczos)
+    return im.resize(size, lanczos, box=(0.0, box[1], float(size[0]), box[3]))
+
+
 def _pil_lanczos(rows: np.ndarray, size: tuple[int, int], box) -> np.ndarray:
     if rows.dtype == np.uint8:
         im = Image.fromarray(np.ascontiguousarray(rows))
-        return np.asarray(im.resize(size, Image.Resampling.LANCZOS, box=box))
+        return np.asarray(_two_pass(im, size, box))
     # Pillow has no float RGB mode: one plane at a time.
     planes = rows[:, :, None] if rows.ndim == 2 else rows
     out = np.empty((size[1], size[0], planes.shape[2]), dtype=np.float32)
     for c in range(planes.shape[2]):
         im = Image.fromarray(np.ascontiguousarray(planes[:, :, c], dtype=np.float32), mode="F")
-        out[:, :, c] = np.asarray(im.resize(size, Image.Resampling.LANCZOS, box=box))
+        out[:, :, c] = np.asarray(_two_pass(im, size, box))
     np.clip(out, 0.0, 1.0, out=out)  # Lanczos ringing
     return out[:, :, 0] if rows.ndim == 2 else out
 

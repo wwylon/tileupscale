@@ -6,6 +6,17 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-23
+
+### Changed
+- Python 3.11 or newer is required. Python 3.10 no longer gets security updates, and the fixed Pillow and filelock do not support it. On 3.10, pip installs tileupscale 0.9.0.
+
+### Fixed
+- With Pillow 13, strips of one image could be resized in a different order and not match where they meet. The order is now fixed; results are the same as with Pillow 12.
+
+### Security
+- Development lock file: Pillow 13.0.0, filelock 4.7.0, gradio 6.34.0 (which replaces orjson with meteorjson).
+
 ## [0.9.0] - 2026-12-23
 
 ### Fixed

@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
-class OnExists(str, Enum):
+class OnExists(StrEnum):
     number = "number"
     overwrite = "overwrite"
     skip = "skip"
 
 
-class ResourceStatus(str, Enum):
+class ResourceStatus(StrEnum):
     ok = "OK"
     tight = "TIGHT"
     not_enough = "NOT_ENOUGH"
@@ -39,11 +40,10 @@ class NamePattern(BaseModel):
         date: str | None = None,
         n: int | None = None,
     ) -> str:
-        from datetime import datetime, timezone
-
         scale_s = f"{float(scale):g}" if isinstance(scale, (int, float)) else str(scale)
         ext_clean = ext.lstrip(".")
         model_safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in model)
+
         def _safe_token(s: str) -> str:
             # Basename only — strip path separators and parent refs.
             s = s.replace("\\", "/").split("/")[-1]
@@ -57,7 +57,7 @@ class NamePattern(BaseModel):
             "ext": _safe_token(ext_clean),
             "w": "" if w is None else str(w),
             "h": "" if h is None else str(h),
-            "date": date or datetime.now(timezone.utc).strftime("%Y%m%d"),
+            "date": date or datetime.now(UTC).strftime("%Y%m%d"),
             "n": "" if n is None else str(n),
         }
         out = self.pattern

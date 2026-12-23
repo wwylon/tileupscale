@@ -76,7 +76,7 @@ See [desktop/SMOKE.md](../desktop/SMOKE.md) for the desktop smoke checklist.
 
 ## Python versions
 
-This project supports Python 3.10+ (CI runs on 3.11). Other projects by the same author may require newer Python; there is no shared policy, and each repo states its own minimum in `pyproject.toml`.
+This project supports Python 3.11+ (CI runs on 3.11). Other projects by the same author may require newer Python; there is no shared policy, and each repo states its own minimum in `pyproject.toml`.
 
 ## Serve security
 

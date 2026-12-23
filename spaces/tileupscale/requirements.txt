@@ -1,2 +1,2 @@
-tileupscale==0.9.0
+tileupscale==0.9.1
 torch>=2.8,<2.14

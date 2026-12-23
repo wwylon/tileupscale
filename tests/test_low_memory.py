@@ -19,7 +19,10 @@ def photo() -> np.ndarray:
 
 
 def whole(img: np.ndarray, w: int, h: int) -> np.ndarray:
-    return np.asarray(Image.fromarray(img).resize((w, h), Image.Resampling.LANCZOS))
+    """Whole-image Lanczos, width first (Pillow 13 would pick the order from the shape)."""
+    lanczos = Image.Resampling.LANCZOS
+    wide = Image.fromarray(img).resize((w, img.shape[0]), lanczos)
+    return np.asarray(wide.resize((w, h), lanczos))
 
 
 @pytest.mark.parametrize("size", [(200, 1500), (40, 300), (33, 611), (90, 701)])

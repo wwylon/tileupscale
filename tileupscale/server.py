@@ -9,7 +9,7 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
@@ -82,7 +82,7 @@ app = FastAPI(title="Upscale", version=__version__)
 install_guard(app, lambda: MAX_UPLOAD_BYTES)
 
 
-class JobState(str, Enum):
+class JobState(StrEnum):
     queued = "queued"
     running = "running"
     paused = "paused"
