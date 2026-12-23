@@ -15,7 +15,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 
 from tileupscale.api import deps as D
-from tileupscale.api.uploads import read_upload
+from tileupscale.api.panel_routes import SOURCE_NAME
+from tileupscale.api.uploads import save_upload
 from tileupscale.schema import JobSettings
 
 router = APIRouter()
@@ -32,7 +33,8 @@ async def create_job(
     except (json.JSONDecodeError, ValueError) as exc:
         raise HTTPException(400, f"Invalid settings JSON: {exc}") from exc
 
-    if js.scale is None and js.target_size is None and (js.width is None or js.height is None):
+    sized = js.scale is not None or js.target_size is not None or js.print_size is not None
+    if not sized and (js.width is None or js.height is None):
         js = js.model_copy(update={"scale": 4.0})
     if (js.width is None) ^ (js.height is None):
         raise HTTPException(400, "Specify both width and height, or neither.")
@@ -48,73 +50,56 @@ async def create_job(
         if queued >= D.MAX_QUEUE:
             raise HTTPException(429, f"Job queue full (max {D.MAX_QUEUE})")
 
+    D.JOBS_ROOT.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(D.JOBS_ROOT).free < D.MIN_FREE_BYTES:
+        raise HTTPException(507, "Almost no free disk space left for new jobs.")
+
     job_id = uuid.uuid4().hex
     job_dir = D.JOBS_ROOT / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
-
-    from tileupscale.config import UpscaleConfig
-    from tileupscale.io_utils import is_vector_input, probe_image_size, require_raster_suffix
-    from tileupscale.job_prep import resolve_scale_and_targets
-
     try:
-        suffix = require_raster_suffix(file.filename)
-    except ValueError as exc:
-        shutil.rmtree(job_dir, ignore_errors=True)
-        raise HTTPException(400, str(exc)) from exc
-    if is_vector_input(file.filename, file.content_type):
-        shutil.rmtree(job_dir, ignore_errors=True)
-        raise HTTPException(
-            400,
-            "Vector images are not supported. "
-            "Rasterize to PNG, TIFF, or another supported bitmap format first.",
-        )
-    input_path = job_dir / f"input{suffix}"
-    try:
-        content = await read_upload(file, D.MAX_UPLOAD_BYTES)
-    except HTTPException:
+        input_path = await save_upload(file, job_dir)
+        # Decoding and resizing block: keep them off the event loop.
+        await run_in_threadpool(_check_job, js, input_path)
+    except BaseException:
         shutil.rmtree(job_dir, ignore_errors=True)
         raise
-    # Decoding and resizing block: keep them off the event loop.
-    await run_in_threadpool(input_path.write_bytes, content)
-    try:
-        await run_in_threadpool(D._make_preview, input_path, job_dir / "preview.png")
-    except Exception:  # noqa: BLE001
-        try:
-            shutil.copy(input_path, job_dir / "preview.png")
-        except Exception:  # noqa: BLE001
-            shutil.rmtree(job_dir, ignore_errors=True)
-            raise HTTPException(400, "Could not read uploaded image") from None
-
-    # Reject oversize outputs at create time (scale / target / W×H), matching job_prep.
-    try:
-        iw, ih = probe_image_size(input_path)
-        crop = js.crop
-        cw, ch = iw, ih
-        if crop is not None:
-            cw = max(1, min(int(crop.w), iw))
-            ch = max(1, min(int(crop.h), ih))
-        cfg_probe = UpscaleConfig(
-            scale=js.scale,
-            target_size=js.target_size,
-            width=js.width,
-            height=js.height,
-        )
-        resolve_scale_and_targets(cfg_probe, cw, ch)
-    except Exception as exc:  # noqa: BLE001 — UsageError / OSError / ValueError
-        shutil.rmtree(job_dir, ignore_errors=True)
-        msg = str(exc) or "Invalid output sizing."
-        raise HTTPException(400, msg) from exc
 
     job = D.JobRecord(id=job_id, job_dir=job_dir, input_path=input_path, settings=js)
     (job_dir / "settings.json").write_text(
         js.model_dump_json(exclude_none=True), encoding="utf-8"
     )
+    (job_dir / SOURCE_NAME).write_text(Path(file.filename or "image").name, encoding="utf-8")
     with D._jobs_lock:
         D._jobs[job_id] = job
     D._ensure_worker()
     D._job_queue.put(job_id)
     D._push_event(job, {"type": "queued", "pct": 0, "message": "queued", "id": job_id})
-    return {"id": job_id, "input": str(input_path)}
+    return {"id": job_id, "input": D.shown_path(input_path) or ""}
+
+
+def _check_job(js: JobSettings, input_path: Path) -> None:
+    """Make the input thumbnail and refuse sizes or formats that cannot work (400)."""
+    from tileupscale.job_prep import plan_output
+
+    try:
+        D._make_preview(input_path, input_path.with_name("preview.png"))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, "Could not read uploaded image") from exc
+    try:
+        plan_output(
+            D._settings_to_config(
+                js,
+                input_path=input_path,
+                output_path=input_path.with_name(f"result{D._output_suffix(js)}"),
+                job_dir=input_path.parent,
+                cancel_event=threading.Event(),
+                pause_event=threading.Event(),
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 — UsageError / OSError / ValueError
+        raise HTTPException(400, str(exc) or "Invalid output sizing.") from exc
+
 
 @router.get("/api/jobs/interrupted")
 def list_interrupted_jobs() -> dict[str, Any]:
@@ -212,8 +197,8 @@ def job_status(job_id: str) -> dict[str, Any]:
             "pct": job.last_pct,
             "error": job.error,
             "cli": job.cli_hint,
-            "output": str(job.output_path) if job.output_path else None,
-            "input": str(job.input_path),
+            "output": D.shown_path(job.output_path),
+            "input": D.shown_path(job.input_path),
             "created_at": job.created_at,
         }
     # Server restart: still report done if artifacts remain on disk
@@ -227,7 +212,7 @@ def job_status(job_id: str) -> dict[str, Any]:
             "pct": 1.0,
             "error": None,
             "cli": "",
-            "output": str(result) if result is not None else None,
+            "output": D.shown_path(result),
             "created_at": job_dir.stat().st_mtime,
         }
     raise HTTPException(404, "Job not found")
@@ -265,6 +250,7 @@ def job_cancel(job_id: str) -> dict[str, str]:
         never_started = job.state == D.JobState.paused and job.run_started_at is None
         if job.state == D.JobState.queued or never_started:
             job.state = D.JobState.cancelled
+            job.finished_at = time.time()
             D._push_event(
                 job, {"type": "cancelled", "pct": job.last_pct, "message": "cancelled"}
             )
@@ -361,6 +347,7 @@ def job_resume_checkpoint(job_id: str) -> dict[str, str]:
         live.cancel_event = threading.Event()
         live.pause_event = threading.Event()
         live.error = None
+        live.finished_at = None
         live.output_path = None
         live.state = D.JobState.queued
         live.run_started_at = None
@@ -383,16 +370,13 @@ def job_resume_checkpoint(job_id: str) -> dict[str, str]:
     return {"status": "queued", "id": job_id}
 
 @router.get("/api/jobs/{job_id}/quality")
-def job_quality(job_id: str, mode: str = "seam") -> dict[str, Any]:
-    """Seam score, or Lanczos-baseline diff metrics, for a finished job.
+def job_quality(job_id: str, mode: str = "diff") -> dict[str, Any]:
+    """Difference from a Lanczos resize of the input; writes ``quality_diff.png``.
 
-    ``seam`` measures a vertical join on the result alone.
-    ``diff`` compares the result with a Lanczos resize of the input
-    (both capped so the check stays small) and writes ``quality_diff.png``.
+    Both images are capped so the check stays small.
     """
-    mode_key = (mode or "seam").strip().lower()
-    if mode_key not in ("seam", "diff"):
-        raise HTTPException(400, "mode must be seam or diff")
+    if mode.strip().lower() != "diff":
+        raise HTTPException(400, "mode must be diff")
 
     with D._jobs_lock:
         job = D._jobs.get(job_id)
@@ -415,31 +399,9 @@ def job_quality(job_id: str, mode: str = "seam") -> dict[str, Any]:
     from PIL import Image
 
     from tileupscale.io_utils import lanczos_resize, load_rgba
-    from tileupscale.quality import diff_metrics, strip_seam_score
+    from tileupscale.quality import diff_metrics
 
     out_rgb, _, _ = load_rgba(result)
-    if mode_key == "seam":
-        height, width = out_rgb.shape[:2]
-        if max(height, width) > 1024:
-            scale = 1024 / max(height, width)
-            out_rgb = lanczos_resize(
-                out_rgb,
-                max(2, round(width * scale)),
-                max(2, round(height * scale)),
-            )
-            height, width = out_rgb.shape[:2]
-        mid = width // 2
-        if mid < 1 or width - mid < 1:
-            score = 0.0
-        else:
-            score = strip_seam_score(out_rgb[:, :mid], out_rgb[:, mid:], overlap=1)
-        return {
-            "mode": "seam",
-            "seam_score": score,
-            "width": int(width),
-            "height": int(height),
-        }
-
     if input_path is None or not input_path.is_file():
         raise HTTPException(404, "Input not found")
     in_rgb, _, _ = load_rgba(input_path)

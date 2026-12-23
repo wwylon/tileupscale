@@ -60,10 +60,11 @@
       <sc-if value="{{ isScaleTab }}" hint-placeholder-val="{{ true }}">
       <section style="display:flex;flex-direction:column;gap:12px;border-top:2px solid var(--color-divider);padding-top:24px">
         <div data-help="size" style="font-size:calc(12px*var(--fs,1));font-weight:700;letter-spacing:.08em" data-i18n="size.title">01 · SIZE</div>
-        <div class="seg" style="display:grid;grid-template-columns:repeat(3,1fr)">
+        <div class="seg" style="display:grid;grid-template-columns:repeat(4,auto)">
           <button class="seg-opt" style="{{ segScale }}" onClick="{{ setModeScale }}" data-i18n="size.mode.scale">Scale</button>
           <button class="seg-opt" style="{{ segTarget }}" onClick="{{ setModeTarget }}" data-i18n="size.mode.long_edge">Long edge</button>
           <button class="seg-opt" style="{{ segDims }}" onClick="{{ setModeDims }}" data-i18n="size.mode.dims">W × H</button>
+          <button class="seg-opt" style="{{ segPrint }}" onClick="{{ setModePrint }}" data-i18n="size.mode.print">Print</button>
         </div>
         <sc-if value="{{ isScale }}" hint-placeholder-val="{{ true }}">
           <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px">
@@ -79,6 +80,12 @@
         </sc-if>
         <sc-if value="{{ isTarget }}" hint-placeholder-val="{{ false }}">
           <div class="field"><label data-i18n="size.long_edge_px">Long edge (px)</label><input class="input" type="number" min="1" step="100" value="{{ target }}" onInput="{{ onTarget }}"></div>
+        </sc-if>
+        <sc-if value="{{ isPrint }}" hint-placeholder-val="{{ false }}">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="field"><label data-i18n="size.paper_width">Paper width</label><input class="input" type="number" min="0.1" step="0.5" value="{{ pw }}" onInput="{{ onPw }}"></div><div class="field"><label data-i18n="size.paper_height">Paper height</label><input class="input" type="number" min="0.1" step="0.5" value="{{ ph }}" onInput="{{ onPh }}"></div></div>
+          <div class="seg"><sc-for list="{{ punits }}" as="d" hint-placeholder-count="2"><button class="seg-opt" style="{{ d.style }}" onClick="{{ d.pick }}">{{ d.label }}</button></sc-for></div>
+          <div class="field"><label data-i18n="size.dpi">Resolution (DPI)</label><div class="seg"><sc-for list="{{ dpis }}" as="d" hint-placeholder-count="4"><button class="seg-opt" style="{{ d.style }}" onClick="{{ d.pick }}">{{ d.label }}</button></sc-for></div></div>
+          <span style="font-size:calc(12px*var(--fs,1));line-height:1.4" data-i18n="size.paper_hint">The image is fitted inside this paper size, keeping its shape. The paper turns with the image, and the file is tagged with this DPI.</span>
         </sc-if>
         <div id="presetChips" style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ presetChips }}" as="p" hint-placeholder-count="0"><button class="btn btn-secondary" style="{{ p.style }}" onClick="{{ p.pick }}">{{ p.label }}</button></sc-for></div>
       </section>
@@ -212,7 +219,7 @@
               <div style="{{ handleStyle }}"><div style="position:absolute;top:50%;left:-19px;width:40px;height:40px;margin-top:-20px;background:var(--color-accent);color:var(--color-bg);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(14px*var(--fs,1))">↔</div></div>
               <span class="tag tag-neutral" style="position:absolute;left:16px;top:16px"><span data-i18n="canvas.original">Original</span> · {{ srcDims }}</span>
               <span class="tag tag-accent" style="position:absolute;right:16px;top:16px"><span data-i18n="canvas.upscaled">Upscaled</span> · {{ outDims }}</span>
-              <sc-if value="{{ showSeamScore }}" hint-placeholder-val="{{ false }}"><span class="tag tag-neutral" style="position:absolute;left:16px;bottom:48px">{{ seamLabel }}</span></sc-if>
+              
             </sc-if>
             <sc-if value="{{ showAlphaTag }}" hint-placeholder-val="{{ false }}"><span class="tag tag-neutral" style="position:absolute;left:16px;bottom:16px" data-i18n="canvas.alpha">Alpha</span></sc-if>
             <sc-if value="{{ showCrop }}" hint-placeholder-val="{{ false }}"><div style="{{ cropStyle }}"></div></sc-if>
@@ -271,11 +278,16 @@
           <div class="field"><select class="input" onChange="{{ onFmt }}" value="{{ fmtSel }}"><sc-for list="{{ fmtOptions }}" as="f" hint-placeholder-count="5"><option value="{{ f.v }}">{{ f.l }}</option></sc-for></select></div>
           <sc-if value="{{ showQ }}" hint-placeholder-val="{{ false }}"><div class="field"><label><span data-i18n="output.quality">Quality</span> · {{ q }}</label><input type="range" min="40" max="100" step="1" value="{{ q }}" onInput="{{ onQ }}" style="accent-color:var(--color-accent)"></div></sc-if>
           <sc-if value="{{ showTiff }}" hint-placeholder-val="{{ false }}"><div class="field"><label data-i18n="output.tiff_compression">TIFF compression</label><div class="seg"><sc-for list="{{ tiffs }}" as="d" hint-placeholder-count="3"><button class="seg-opt" style="{{ d.style }}" onClick="{{ d.pick }}">{{ d.label }}</button></sc-for></div></div></sc-if>
+          <label style="display:flex;gap:12px;align-items:center;font-size:calc(14px*var(--fs,1))"><input type="checkbox" checked="{{ deep }}" onChange="{{ onDeep }}" style="accent-color:var(--color-accent);width:18px;height:18px;margin:0"> <span data-i18n="output.deep">16-bit colour (TIFF)</span></label>
+          <label style="display:flex;gap:12px;align-items:center;font-size:calc(14px*var(--fs,1))"><input type="checkbox" checked="{{ keepMeta }}" onChange="{{ onKeepMeta }}" style="accent-color:var(--color-accent);width:18px;height:18px;margin:0"> <span data-i18n="output.keep_metadata">Keep EXIF and file date</span></label>
+          <label style="display:flex;gap:12px;align-items:center;font-size:calc(14px*var(--fs,1))"><input type="checkbox" checked="{{ draft }}" onChange="{{ onDraft }}" style="accent-color:var(--color-accent);width:18px;height:18px;margin:0"> <span data-i18n="output.draft">Draft: one pass, faster above 4x</span></label>
+          <sc-if value="{{ showTiles }}" hint-placeholder-val="{{ true }}"><div class="field"><label data-i18n="output.tiles">Zoomable tiles for web viewers</label><select class="input" onChange="{{ onTiles }}" value="{{ tilesOut }}"><option value="" data-i18n="common.none">None</option><option value="dzi">Deep Zoom (DZI)</option><option value="xyz">XYZ</option></select></div></sc-if>
           <span style="font-size:calc(12px*var(--fs,1));line-height:1.4" data-i18n="output.auto_note">Auto saves PNG, or TIFF above 20,000 px on the long edge.</span>
         </div>
         <sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}">
           <button class="btn btn-secondary btn-block" onClick="{{ download }}">{{ dlLabel }}</button>
         </sc-if>
+        <sc-if value="{{ canTiles }}" hint-placeholder-val="{{ false }}"><button class="btn btn-secondary btn-block" onClick="{{ downloadTiles }}" data-i18n="jobs.tiles">Map tiles (ZIP)</button></sc-if>
         
         <div style="display:grid;grid-template-columns:1fr 1fr;border-top:2px solid var(--color-divider)">
           <div style="padding:12px 0;border-bottom:1px solid var(--color-neutral-300)"><div style="font-size:calc(12px*var(--fs,1))" data-i18n="summary.source">Source</div><div style="font-weight:700">{{ srcDims }}</div></div>
@@ -303,7 +315,7 @@
       </section>
 
       <section style="border-top:2px solid var(--color-divider);padding:24px;display:flex;flex-direction:column;gap:12px;flex:1">
-        <div style="font-size:calc(12px*var(--fs,1));font-weight:700;letter-spacing:.08em" data-i18n="history.title">HISTORY</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div style="font-size:calc(12px*var(--fs,1));font-weight:700;letter-spacing:.08em" data-i18n="history.title">HISTORY</div><sc-if value="{{ showTiles }}" hint-placeholder-val="{{ true }}"><button class="btn btn-ghost" onClick="{{ openJobs }}" data-i18n="history.all">All jobs</button></sc-if></div>
         <sc-if value="{{ noHistory }}" hint-placeholder-val="{{ true }}"><div style="font-size:calc(14px*var(--fs,1))" data-i18n="history.empty">Finished jobs appear here.</div></sc-if>
         <sc-for list="{{ history }}" as="h" hint-placeholder-count="0">
           <button type="button" onClick="{{ h.open }}" style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border:0;border-bottom:1px solid var(--color-neutral-300);font-size:calc(13px*var(--fs,1));width:100%;text-align:left;background:transparent;color:inherit;font-family:inherit;cursor:pointer">
@@ -345,8 +357,8 @@ class Component extends DCLogic {
   DOWNLOADED = [];
   ERR={};
   mstat(n){if(n==='__custom')return'ok';const a=this.state.added.find(x=>x[0]===n);if(a)return a[3]==='file'?'ok':'dl';if(window.UpscaleUI)return window.UpscaleUI.modelStatus(n);return this.DOWNLOADED.includes(n)?'ok':'dl';}
-  state = { file:null, url:null, name:'', w:0, h:0, mode:'scale', scale:4, target:8000, model:'RealESRGAN_x4plus', custom:'', adv:false,
-    device:'auto', tile:'auto', overlap:32, half:false, tiff:'lzw', status:'idle', pct:0, stage:'', drag:false, split:50, zoom:1, history:[],filt:{denoise:{on:false,v:30},jpeg:{on:false,v:40},deblur:{on:false,v:35},edge:{on:false,v:25},grain:{on:false,v:10},color:{on:false,v:25},halo:{on:false,v:40}},cpx:0,cpy:0,cmpBig:false,fixing:null,paused:false,interrupted:null,helpOpen:false,helpIdx:0,helpSide:'right',files:[],activeId:null,bidx:0,theme:'dark',fsize:'normal',lang:(i18n.isQa?'en':i18n.locale),setOpen:false,cmp:[],cmpZ:1,cmpSel:['RealESRGAN_x4plus','4x-UltraSharp','realesr-general-x4v3','4x-spanx4-ch48'],cmpAlgoSel:[],blocked:false,px:0,py:0,tool:'select',dpi:300,dw:0,dh:0,test:false,cropSize:128,cx:.5,cy:.5,fmt:'auto',q:90,denoise:0.5,added:[],method:'neural',algorithm:'lanczos3',hasAlpha:false,vecEngine:'vtracer',vecMode:'spline',vecColors:6,vecSpeckle:4,vecCorners:60,vecTrace:1024,hiddenModels:[],cmpIncludeFilters:false,suggestReason:'',suggestModel:null,onnxBanner:true,modelMeta:{} };
+  state = { file:null, url:null, name:'', w:0, h:0, mode:'scale', scale:4, target:8000, pw:60, ph:90, punit:'cm', tilesOut:'', model:'RealESRGAN_x4plus', custom:'', adv:false,
+    device:'auto', tile:'auto', overlap:32, half:false, deep:false, draft:false, keepMeta:false, tiff:'lzw', status:'idle', pct:0, stage:'', drag:false, split:50, zoom:1, history:[],filt:{denoise:{on:false,v:30},jpeg:{on:false,v:40},deblur:{on:false,v:35},edge:{on:false,v:25},grain:{on:false,v:10},color:{on:false,v:25},halo:{on:false,v:40}},cpx:0,cpy:0,cmpBig:false,fixing:null,paused:false,interrupted:null,helpOpen:false,helpIdx:0,helpSide:'right',files:[],activeId:null,bidx:0,theme:'dark',fsize:'normal',lang:(i18n.isQa?'en':i18n.locale),setOpen:false,cmp:[],cmpZ:1,cmpSel:['RealESRGAN_x4plus','4x-UltraSharp','realesr-general-x4v3','4x-spanx4-ch48'],cmpAlgoSel:[],blocked:false,px:0,py:0,tool:'select',dpi:300,dw:0,dh:0,test:false,cropSize:128,cx:.5,cy:.5,fmt:'auto',q:90,denoise:0.5,added:[],method:'neural',algorithm:'lanczos3',hasAlpha:false,vecEngine:'vtracer',vecMode:'spline',vecColors:6,vecSpeckle:4,vecCorners:60,vecTrace:1024,hiddenModels:[],cmpIncludeFilters:false,suggestReason:'',suggestModel:null,onnxBanner:true,modelMeta:{} };
   ALGOS=[['nearest',i18n.t('algo.nearest.label'),'builtin'],['bilinear',i18n.t('algo.bilinear.label'),'builtin'],['bicubic',i18n.t('algo.bicubic.label'),'builtin'],['lanczos2',i18n.t('algo.lanczos2.label'),'builtin'],['lanczos3',i18n.t('algo.lanczos3.label'),'builtin'],['texture_residual',i18n.t('algo.texture_residual.label'),'paper'],['vectorize_scale',i18n.t('algo.vectorize_scale.label'),'paper']];
   ALGO_DESC={nearest:i18n.t('algo.nearest.desc'),bilinear:i18n.t('algo.bilinear.desc'),bicubic:i18n.t('algo.bicubic.desc'),lanczos2:i18n.t('algo.lanczos2.desc'),lanczos3:i18n.t('algo.lanczos3.desc'),texture_residual:i18n.t('algo.texture_residual.desc'),vectorize_scale:i18n.t('algo.vectorize_scale.desc')};
   algoList(){const own=this.ALGOS.map(([n,l,g])=>({name:n,label:l,group:g||'builtin',description:this.ALGO_DESC[n]||''}));const api=this.state.apiAlgorithms;if(!api||!api.length)return own;return api.map(a=>{const t=own.find(x=>x.name===a.name);return t?{...a,label:t.label,description:t.description}:a;});}
@@ -356,8 +368,6 @@ class Component extends DCLogic {
   passesFor(s){ return s<=1?0:Math.ceil(Math.log(s)/Math.log(this.base())-1e-9); }
   componentDidUpdate(){this.applyPrefs();this.applyHelp();const el=this.stageRef.current;if(el&&el!==this._wEl){this._wEl=el;el.addEventListener('wheel',this.onWheel,{passive:false});}}
   onWheel=(e)=>{e.preventDefault();const s=this.state,r=this.stageRef.current.getBoundingClientRect();const mx=e.clientX-r.left-r.width/2,my=e.clientY-r.top-r.height/2;const nz=Math.max(1,Math.min(32,s.zoom*(e.deltaY<0?1.25:0.8)));const k=nz/s.zoom;this.setState({zoom:nz,px:nz===1?0:mx-(mx-s.px)*k,py:nz===1?0:my-(my-s.py)*k});};
-  MFMAP={'HAT-Real_GAN_sharper':3,'RealESRGAN_x4plus_anime_6B':.5,'4x-spanx4-ch48':.15,'realesr-general-x4v3':.3,'realesr-general-wdn-x4v3':.3,'realesr-animevideov3':.3};
-  calcSecs(n){const s=this.state,[ew,eh]=this.eff(),P=this.passesFor(this.curScale());let w=0;for(let i=0;i<P;i++)w+=ew*eh/1e6*Math.pow(16,i);const hf=s.half&&s.device!=='cpu';return w/((s.device==='cpu'?.04:.8)*(hf?1.7:1)/(this.MFMAP[n]||1))+1;}
   autoRegion=()=>new Promise(res=>{const s=this.state;if(!s.url)return res();if(s.status==='running'||s.status==='done')return res();if(s.cmp&&s.cmp.length)return res();if(s.displayUrl||s.resultUrl||s.urlAfter)return res();const im=new Image();im.onload=()=>{const L=200,sc=L/Math.max(im.naturalWidth,im.naturalHeight),W=Math.max(8,Math.round(im.naturalWidth*sc)),H=Math.max(8,Math.round(im.naturalHeight*sc)),cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.drawImage(im,0,0,W,H);const d=g.getImageData(0,0,W,H).data,gr=new Float32Array(W*H),e=new Float32Array(W*H);for(let i=0;i<W*H;i++)gr[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;e[i]=Math.abs(gr[i+1]-gr[i-1])+Math.abs(gr[i+W]-gr[i-W]);}
     const cw=Math.max(3,Math.round(Math.min(1,Math.min(s.cropSize,im.naturalWidth)/im.naturalWidth)*W)),ch=Math.max(3,Math.round(Math.min(1,Math.min(s.cropSize,im.naturalHeight)/im.naturalHeight)*H)),I=new Float64Array((W+1)*(H+1));
     for(let y=0;y<H;y++){let r=0;for(let x=0;x<W;x++){r+=e[y*W+x];I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+r;}}
@@ -413,7 +423,9 @@ class Component extends DCLogic {
     };
     document.addEventListener('keydown',this._onEsc);
   }
-  curScale(){ const s=this.state; if(s.mode==='dims') return s.w?(+s.dw||s.w)/s.w:1; if(!s.w) return s.mode==='scale'?s.scale:1; return s.mode==='scale'?+s.scale||1:(+s.target||s.w)/Math.max(s.w,s.h); }
+  // Same rule as target_size_for_print (tileupscale/estimates.py): fit inside the paper, turned like the image.
+  printScale(w,h){const s=this.state,u=(+s.dpi||300)/(s.punit==='in'?1:2.54);let bw=(+s.pw||0)*u,bh=(+s.ph||0)*u;if(!w||!h||!bw||!bh)return 1;if((w>=h)!==(bw>=bh))[bw,bh]=[bh,bw];return Math.min(bw/w,bh/h);}
+  curScale(){ const s=this.state; if(s.mode==='print') return this.printScale(s.w,s.h); if(s.mode==='dims') return s.w?(+s.dw||s.w)/s.w:1; if(!s.w) return s.mode==='scale'?s.scale:1; return s.mode==='scale'?+s.scale||1:(+s.target||s.w)/Math.max(s.w,s.h); }
   INPUT_EXT=/\.(png|jpe?g|webp|tiff?|bmp|tga|psd|psb|jp2|j2k|jpf|jpx)$/i;
   VECTOR_EXT=/\.(svgz?|eps|ai|emf|wmf)$/i;
   VECTOR_MIME=/^(image\/svg|image\/svg\+xml|application\/postscript|application\/illustrator)/i;
@@ -427,7 +439,7 @@ class Component extends DCLogic {
   loadViaServer=(f)=>{(window.UpscaleBackend&&window.UpscaleBackend.decodePreview?window.UpscaleBackend.decodePreview(f):fetch('/api/decode-preview',{method:'POST',body:(()=>{const fd=new FormData();fd.append('file',f,f.name);return fd;})()}).then(async res=>{if(!res.ok)throw new Error(await res.text());const blob=await res.blob();return{blob,w:+res.headers.get('X-Image-Width')||0,h:+res.headers.get('X-Image-Height')||0,hasAlpha:res.headers.get('X-Has-Alpha')==='1'};})).then(({blob,w,h,hasAlpha})=>{const url=URL.createObjectURL(blob);this.addLoadedItem(f,url,w,h,hasAlpha);}).catch(e=>alert(i18n.t('alert.could_not_open',{name:f.name,err:(e.message||e)})));};
   loadOneFile=(f)=>{if(this.SERVER_DECODE_EXT.test(f.name||'')){this.loadViaServer(f);return;}const url=URL.createObjectURL(f),im=new Image();im.onload=()=>{const it=this.addLoadedItem(f,url,im.naturalWidth,im.naturalHeight,false);this.detectAlpha(url).then(hasAlpha=>{if(!hasAlpha)return;this.setState(st=>({files:st.files.map(x=>x.id===it.id?{...x,hasAlpha:true}:x),hasAlpha:st.activeId===it.id?true:st.hasAlpha}));});};im.onerror=()=>{URL.revokeObjectURL(url);this.loadViaServer(f);};im.src=url;};
   loadFiles=(list)=>{if(this.state.status==='running'||this.state.status==='done'){alert(this.state.status==='running'?i18n.t('alert.busy_adding'):i18n.t('alert.clear_first'));return;}const raw=[...list];const vectors=raw.filter(f=>this.isVectorFile(f));const files=raw.filter(f=>this.isInputFile(f));if(vectors.length&&!files.length){alert(i18n.t('alert.vector_unsupported'));return;}if(!files.length){alert(i18n.t('alert.no_supported'));return;}if(vectors.length)alert(i18n.t('alert.skipped_vectors',{n:vectors.length,names:vectors.map(f=>f.name).join(', ')}));files.forEach(f=>this.loadOneFile(f));};
-  kFor(it){const s=this.state;if(!it||!it.w)return 1;return s.mode==='scale'?(+s.scale||1):s.mode==='dims'?(+s.dw||it.w)/it.w:(+s.target||it.w)/Math.max(it.w,it.h);}
+  kFor(it){const s=this.state;if(!it||!it.w)return 1;return s.mode==='scale'?(+s.scale||1):s.mode==='print'?this.printScale(it.w,it.h):s.mode==='dims'?(+s.dw||it.w)/it.w:(+s.target||it.w)/Math.max(it.w,it.h);}
   runBatch(){ if(window.UpscaleBackend) window.UpscaleBackend.runBatch(this); }
   pickItem=(ref)=>{const it=(this.state.files||[]).find(x=>x.id===(ref&&ref.id))||ref;if(!it)return;const jobId=it.jobId||null;const done=it.st==='done'&&!!(it.displayUrl||it.resultUrl||jobId);const resultUrl=done?(it.resultUrl||(jobId?('/api/jobs/'+jobId+'/result'):null)):null;const displayUrl=done?(it.displayUrl||it.urlAfter||(jobId?('/api/jobs/'+jobId+'/display'):null)||resultUrl):null;this._jobId=jobId;this.setState({file:it.file,url:it.url,name:it.name,w:it.w,h:it.h,activeId:it.id,hasAlpha:!!it.hasAlpha,dw:Math.round(it.w*this.curScale()),dh:Math.round(it.h*this.curScale()),resultUrl,displayUrl,urlAfter:displayUrl,jobId,status:done?'done':'idle',pct:done?100:(it.pct||0)});};
   removeItem=(ref)=>this.setState(st=>{const id=ref&&ref.id;const files=st.files.filter(x=>x.id!==id);if(st.activeId!==id)return{files};const n=files[0];if(!n){this._jobId=null;return{files,file:null,url:null,w:0,h:0,activeId:null,status:'idle',pct:0,cmp:[],resultUrl:null,displayUrl:null,urlAfter:null,jobId:null,hasAlpha:false};}const jobId=n.jobId||null;const done=n.st==='done'&&!!(n.displayUrl||n.resultUrl||jobId);const resultUrl=done?(n.resultUrl||(jobId?('/api/jobs/'+jobId+'/result'):null)):null;const displayUrl=done?(n.displayUrl||n.urlAfter||(jobId?('/api/jobs/'+jobId+'/display'):null)||resultUrl):null;this._jobId=jobId;return{files,file:n.file,url:n.url,name:n.name,w:n.w,h:n.h,activeId:n.id,hasAlpha:!!n.hasAlpha,resultUrl,displayUrl,urlAfter:displayUrl,jobId,status:done?'done':'idle',pct:done?100:0};});
@@ -471,7 +483,7 @@ class Component extends DCLogic {
     const eta=(s.apiEtaLow!=null&&s.apiEtaHigh!=null)?('~'+ft(s.apiEtaLow)+'–'+ft(s.apiEtaHigh)+(etaCal?' · '+i18n.t('eta.learned'):'')):'~'+ft(secs);
     if(s.w&&window.UpscaleBackend&&window.UpscaleBackend.maybeEstimate){
       const filt={pre_denoise:s.filt.denoise.on?s.filt.denoise.v/100:0,jpeg_clean:s.filt.jpeg.on?s.filt.jpeg.v/100:0,deblur:(s.filt.deblur&&s.filt.deblur.on)?s.filt.deblur.v/100:0,edge:s.filt.edge.on?s.filt.edge.v/100:0,grain:s.filt.grain.on?s.filt.grain.v/100:0,color_contrast:(s.filt.color&&s.filt.color.on)?s.filt.color.v/100:0,halo_reduce:(s.filt.halo&&s.filt.halo.on)?s.filt.halo.v/100:0,seamless:!!s.seamless};
-      const estBody={src_w:ew||s.w,src_h:eh||s.h,scale:k||1,model:custom?(s.custom||s.model):s.model,device:s.device||'auto',half:!!s.half,tile:s.tile==='auto'?null:+s.tile,filters:filt,model_ready:!down};
+      const estBody={src_w:ew||s.w,src_h:eh||s.h,scale:k||1,model:custom?(s.custom||s.model):s.model,device:s.device||'auto',half:!!s.half,draft:!!s.draft,tile:s.tile==='auto'?null:+s.tile,filters:filt,model_ready:!down};
       if(s.method==='classical'&&s.algorithm)estBody.algorithm=s.algorithm;
       window.UpscaleBackend.maybeEstimate(this,estBody);
     }
@@ -499,7 +511,7 @@ class Component extends DCLogic {
     else if(fitHint==='tight'&&!cpuOnly) warn=i18n.t('warn.vram_tight');
     else if(mpx>400) warn=i18n.t('warn.very_large',{mp:Math.round(mpx)});
     else if(s.onnxHint) warn=s.onnxHint;
-    const cliBuilt='tileupscale '+(s.files.length>1?'INPUT OUTPUT':(s.name||'input.png')+' output.'+ext)+(s.mode==='scale'?' --scale '+(+s.scale||1):(s.mode==='dims'?' --scale '+k:' --target-size '+(+s.target||0)))+' --model '+(custom?(s.custom||'<path>'):s.model)+(s.tile!=='auto'?' --tile '+s.tile:'')+(s.overlap!==32?' --overlap '+s.overlap:'')+(s.device!=='auto'?' --device '+s.device:'')+(s.half?' --half':'')+(F==='tiff'&&s.tiff!=='lzw'?' --tiff-compression '+s.tiff:'')+((F==='jpeg'||F==='jpeg_exif'||F==='webp'||F==='jp2')&&s.q!==90?' --quality '+s.q:'')+(s.model==='realesr-general-wdn-x4v3'&&s.denoise!==0.5?' --denoise '+s.denoise:'')+Object.entries(s.filt).filter(([k,x])=>x.on).map(([k,x])=>' --'+({denoise:'pre-denoise',jpeg:'jpeg-clean',deblur:'deblur',edge:'edge',grain:'grain',color:'color-contrast',halo:'halo-reduce'})[k]+' '+x.v/100).join('')+(s.test?' --crop '+Math.round(s.cx*s.w-ew/2)+','+Math.round(s.cy*s.h-eh/2)+','+ew+','+eh:'')+(s.seamless?' --seamless':'')+(s.fast?' --fast':'');
+    const cliBuilt='tileupscale '+(s.files.length>1?'INPUT OUTPUT':(s.name||'input.png')+' output.'+ext)+(s.mode==='scale'?' --scale '+(+s.scale||1):(s.mode==='dims'||(s.mode==='print'&&s.test)?' --scale '+k:s.mode==='print'?' --print-size '+(+s.pw)+'x'+(+s.ph)+s.punit+' --dpi '+s.dpi:' --target-size '+(+s.target||0)))+(s.method==='classical'&&s.algorithm?' --algorithm '+s.algorithm:' --model '+(custom?(s.custom||'<path>'):s.model))+(s.tile!=='auto'?' --tile '+s.tile:'')+(s.overlap!==32?' --overlap '+s.overlap:'')+(s.device!=='auto'?' --device '+s.device:'')+(s.half?' --half':'')+(s.deep?' --bit-depth 16':'')+(s.keepMeta?' --keep-metadata':'')+(s.draft?' --draft':'')+(s.tilesOut?' --export-tiles '+s.tilesOut:'')+(F==='tiff'&&s.tiff!=='lzw'?' --tiff-compression '+s.tiff:'')+((F==='jpeg'||F==='jpeg_exif'||F==='webp'||F==='jp2')&&s.q!==90?' --quality '+s.q:'')+(s.model==='realesr-general-wdn-x4v3'&&s.denoise!==0.5?' --denoise '+s.denoise:'')+Object.entries(s.filt).filter(([k,x])=>x.on).map(([k,x])=>' --'+({denoise:'pre-denoise',jpeg:'jpeg-clean',deblur:'deblur',edge:'edge',grain:'grain',color:'color-contrast',halo:'halo-reduce'})[k]+' '+x.v/100).join('')+(s.test?' --crop '+Math.round(s.cx*s.w-ew/2)+','+Math.round(s.cy*s.h-eh/2)+','+ew+','+eh:'')+(s.seamless?' --seamless':'')+(s.fast?' --fast':'');
     const cli=s.cliHint||cliBuilt;
     const rc=this.stageRef.current&&this.stageRef.current.getBoundingClientRect(), sw=rc?rc.width:800, sh=rc?rc.height:500;
     const sc=s.w?Math.min(sw/s.w,sh/s.h):1, ox=(sw-s.w*sc)/2, oy=(sh-s.h*sc)/2;
@@ -533,6 +545,8 @@ class Component extends DCLogic {
       isScale:s.mode==='scale', isDims:s.mode==='dims', segDims:act(s.mode==='dims'), setModeDims:set({mode:'dims'}), dw:s.dw, dh:s.dh,
       onDw:e=>{const v=+e.target.value;this.setState({dw:e.target.value,dh:s.w?Math.round(v*s.h/s.w):0});}, onDh:e=>{const v=+e.target.value;this.setState({dh:e.target.value,dw:s.h?Math.round(v*s.w/s.h):0});},
       dpis:seg([[72,'72'],[150,'150'],[300,'300'],[600,'600']],'dpi'), printSize:s.w?i18n.t('size.print_cm_in',{cm:(ow/s.dpi*2.54).toFixed(1)+' × '+(oh/s.dpi*2.54).toFixed(1),inch:(ow/s.dpi).toFixed(1)+' × '+(oh/s.dpi).toFixed(1)}):'—', isTarget:s.mode==='target',
+      isPrint:s.mode==='print', segPrint:act(s.mode==='print'), setModePrint:set({mode:'print'}), pw:s.pw, ph:s.ph, onPw:e=>this.setState({pw:e.target.value}), onPh:e=>this.setState({ph:e.target.value}), punits:seg([['cm','cm'],['in','in']],'punit'),
+      showTiles:!window.__UPSCALE_DEMO__, tilesOut:s.tilesOut||'', onTiles:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({tilesOut:e.target.value});}, canTiles:!!(done&&s.jobId&&s.tilesOut), downloadTiles:()=>window.UpscaleBackend.downloadTiles(s.jobId), openJobs:()=>window.UpscaleBackend.openJobs(),
       segScale:act(s.mode==='scale'), segTarget:act(s.mode==='target'), setModeScale:set({mode:'scale'}), setModeTarget:set({mode:'target'}),
       scalePresets:[2,4,8,15,30].map(v=>({label:v+'×',style:'min-width:0;padding-inline:8px;'+(+s.scale===v&&s.mode==='scale'?'background:var(--color-text);color:var(--color-bg)':''),pick:set({mode:'scale',scale:v})})),
       scale:s.scale, target:s.target, onScale:e=>this.setState({mode:'scale',scale:e.target.value}), onTarget:e=>this.setState({target:e.target.value}),
@@ -561,7 +575,7 @@ class Component extends DCLogic {
       gpuNote:(()=>{const g=((s.apiPresets&&s.apiPresets.gpus)||[]).find(x=>x.id===s.gpuPreset);return g?g.description:'';})(),
       onGpu:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}const id=e.target.value;const g=((s.apiPresets&&s.apiPresets.gpus)||[]).find(x=>x.id===id);if(!g){this.setState({gpuPreset:'',tile:'auto',device:'auto',half:false});return;}const st=g.settings||{};this.setState({gpuPreset:id,tile:String(st.tile),device:st.device||'auto',half:!!st.half,overlap:st.overlap!=null?st.overlap:s.overlap});},
       noGpu:!!s.noGpu, onTile:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({tile:e.target.value});},
-      overlap:s.overlap, onOverlap:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({overlap:+e.target.value});}, half:s.half, onHalf:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({half:e.target.checked});},
+      overlap:s.overlap, onOverlap:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({overlap:+e.target.value});}, deep:!!s.deep, onDeep:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({deep:e.target.checked});}, keepMeta:!!s.keepMeta, onKeepMeta:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({keepMeta:e.target.checked});}, draft:!!s.draft, onDraft:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({draft:e.target.checked});}, half:s.half, onHalf:e=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({half:e.target.checked});},
       tiffs:[['lzw','LZW'],['deflate','Deflate'],['zstd','Zstd'],['jpeg','JPEG'],['none',i18n.t('output.tiff.none')]].map(([v,l])=>({label:l,style:act(s.tiff===v),pick:()=>{if(running){alert(i18n.t('alert.stop_to_change'));return;}this.setState({tiff:v});}})),
       canvasTitle:s.file?(s.test?i18n.t('canvas.title_test',{name:s.name.toUpperCase()}):s.name.toUpperCase()):i18n.t('canvas.source'), hasFile:!!s.file, noFile:!s.file, canAddImages:!!s.file&&!running&&!done,
       fileRef:this.fileRef, stageRef:this.stageRef, pickFile:()=>{if(running||done){alert(running?i18n.t('alert.busy_adding'):i18n.t('alert.clear_first'));return;}if(this.fileRef.current)this.fileRef.current.click();},
@@ -571,7 +585,7 @@ class Component extends DCLogic {
       onDragOver:e=>{e.preventDefault();if(!s.drag)this.setState({drag:true});}, onDragLeave:()=>this.setState({drag:false}),
       onDrop:e=>{e.preventDefault();this.setState({drag:false});this.loadFiles(e.dataTransfer.files);},
       dropStyle:'flex:1;min-height:420px;margin:24px;border:2px dashed '+(s.drag?'var(--color-accent)':'var(--color-text)')+';background:'+(s.drag?'var(--color-accent-100)':'transparent')+';display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:20px;padding:40px;cursor:pointer',
-      imgUrl:s.url||"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", isDone:done, pct:s.pct, stage:s.paused?i18n.t('run.paused_stage',{stage:s.stage}):s.stage, showSeamScore:!!(done&&s.qualityMetrics&&s.qualityMetrics.seam_score!=null), seamLabel:(done&&s.qualityMetrics&&s.qualityMetrics.seam_score!=null)?i18n.t('canvas.seam_score',{score:Number(s.qualityMetrics.seam_score).toFixed(3)}):'',
+      imgUrl:s.url||"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", isDone:done, pct:s.pct, stage:s.paused?i18n.t('run.paused_stage',{stage:s.stage}):s.stage,
       afterStyle:imgAfter+'transform:translate('+s.px+'px,'+s.py+'px) scale('+z+');image-rendering:'+view.rendering,
       beforeStyle:imgBase+'transform:translate('+s.px+'px,'+s.py+'px) scale('+z+');image-rendering:pixelated',
       beforeClip:'position:absolute;inset:0;overflow:hidden;clip-path:inset(0 '+(100-s.split)+'% 0 0)',
@@ -642,7 +656,13 @@ class Component extends DCLogic {
 </script>
 
 <script src="/ui/bridge/core.js"></script>
-<script src="/ui/backend-bridge.js?v=nofilt1"></script>
+<script src="/ui/bridge/system.js"></script>
+<script src="/ui/bridge/workspace.js"></script>
+<script src="/ui/bridge/run.js"></script>
+<script src="/ui/bridge/resume.js"></script>
+<script src="/ui/bridge/compare.js"></script>
+<script src="/ui/bridge/panel.js"></script>
+<script src="/ui/backend-bridge.js"></script>
 <script>if(window.UpscaleBackend)window.UpscaleBackend.rememberView('advanced');</script>
 
 </body>

@@ -7,14 +7,12 @@ import threading
 import warnings
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from ..config import UpscaleConfig
-from ..job_prep import clamp_overlap, finalize_result, prepare_job
-from ..models import DEFAULT_WEIGHTS_DIR, FAST_MODEL, registry_scale
-from ..pipeline import run
-from ..tiling import JobCancelled
+from ..models import DEFAULT_WEIGHTS_DIR, effective_model, registry_scale
 
 # Pre-exported ONNX weights. SPAN is hosted on GitHub Releases for the slim desktop.
 ONNX_RELEASE_BASE = (
@@ -186,142 +184,77 @@ def make_onnx_infer_fn(
     return infer
 
 
-def execute_onnx(
-    cfg: UpscaleConfig,
-    *,
-    progress_callback: Callable[[str, float], None] | None = None,
-    on_progress: Callable[[dict], None] | None = None,
-    echo: Callable[[str], None] | None = None,
-) -> Path:
-    prep = prepare_job(cfg, on_progress=on_progress, echo=echo)
-    model_name = FAST_MODEL if cfg.fast else cfg.model
-    wdir = _weights_dir(cfg)
+def _auto_tile() -> int:
+    """Tile size from free VRAM (CUDA provider) or free RAM."""
+    avail = None
+    try:
+        import torch
 
-    model_scale = int(
-        ONNX_MODELS.get(model_name, {}).get("scale") or registry_scale(model_name)
-    )
-    if cfg.tile in ("auto", None):
-        # Prefer CUDA free VRAM when ORT uses a CUDA EP; else host RAM heuristic.
-        avail = None
+        if torch.cuda.is_available():
+            avail = int(torch.cuda.mem_get_info()[0] * 0.50)
+    except Exception:  # noqa: BLE001
+        pass
+    if avail is None:
         try:
-            import torch
+            import psutil
 
-            if torch.cuda.is_available():
-                free_b, _ = torch.cuda.mem_get_info()
-                avail = int(free_b * 0.50)
+            avail = int(psutil.virtual_memory().available * 0.25)
         except Exception:  # noqa: BLE001
-            avail = None
-        if avail is None:
-            try:
-                import psutil
+            avail = 512 * 1024 * 1024
+    guess = int(max(128, min(512, (avail / 8000) ** 0.5)))
+    return (guess // 64) * 64 or 256
 
-                avail = int(psutil.virtual_memory().available * 0.25)
-            except Exception:  # noqa: BLE001
-                avail = 512 * 1024 * 1024
-        bytes_per_px = 8000
-        tile_guess = int(max(128, min(512, (avail / bytes_per_px) ** 0.5)))
-        tile_int = (tile_guess // 64) * 64 or 256
-    else:
-        tile_int = int(cfg.tile)
-    overlap = clamp_overlap(cfg.overlap, tile_int)
 
-    infer = None
-    provider = "cpu"
-    if prep.scale > 1.0:
-        path = ensure_onnx_model(model_name, wdir)
-        if prep.show:
-            prep.log(f"ONNX model: {path.name}")
-        session, provider, run_lock = _ort_session(path)
-        input_name = session.get_inputs()[0].name
-        infer = make_onnx_infer_fn(session, input_name, run_lock=run_lock)
+def _denoise_model(cfg: UpscaleConfig, name: str, wdir: Path) -> str:
+    """ONNX cannot blend weights; above 0.5 use the denoise twin when it is on disk."""
+    from ..engine import denoise_amount
 
-    from ..run_context import build_run_kwargs, log_pass_summary, run_canvas_targets
-
-    log_pass_summary(
-        prep,
-        device_label=f"Backend: onnx/{provider}",
-        model_name=model_name,
-        model_scale=model_scale,
-        tile=tile_int,
+    amount = denoise_amount(cfg.denoise)
+    if amount is None:
+        return name
+    wdn = "realesr-general-wdn-x4v3"
+    if name in ("realesr-general-x4v3", wdn) and amount > 0.5:
+        if name == wdn or onnx_path_for(wdn, wdir).is_file():
+            return wdn
+    warnings.warn(
+        "--denoise blending is not supported on the ONNX backend; ignored.", stacklevel=2
     )
-    run_tw, run_th = run_canvas_targets(prep)
+    return name
 
+
+def load_onnx(cfg: UpscaleConfig, prep: Any, on_progress: Any = None) -> Any:
+    """Open an ONNX Runtime session for the shared run in ``engine``."""
+    from ..engine import LoadedModel
+
+    wdir = _weights_dir(cfg)
     if cfg.blend_model:
         warnings.warn(
             "blend_model weight interpolation needs Torch; ignored on ONNX. "
             "Export a pre-blended ONNX or use the Torch backend.",
             stacklevel=2,
         )
-    if cfg.denoise is not None and abs(cfg.denoise - 0.5) > 1e-6:
-        # Soft parity: if the WDN twin is on disk, switch to it when denoise>0.5.
-        wdn = "realesr-general-wdn-x4v3"
-        general = "realesr-general-x4v3"
-        if model_name in (general, wdn) and cfg.denoise > 0.5:
-            alt = onnx_path_for(wdn, wdir)
-            if alt.is_file() and model_name != wdn:
-                model_name = wdn
-                path = alt
-                session, provider, run_lock = _ort_session(path)
-                input_name = session.get_inputs()[0].name
-                infer = make_onnx_infer_fn(session, input_name, run_lock=run_lock)
-                if prep.show:
-                    prep.log(f"ONNX denoise>0.5 → switched to {wdn}")
-            else:
-                warnings.warn(
-                    "--denoise DNI is not supported on ONNX (no WDN twin on disk); ignored.",
-                    stacklevel=2,
-                )
-        else:
-            warnings.warn(
-                "--denoise DNI is not supported on the ONNX backend yet; ignored.",
-                stacklevel=2,
-            )
-
-    try:
-        result = run(
-            **build_run_kwargs(
-                prep=prep,
-                cfg=cfg,
-                tile=tile_int,
-                overlap=overlap,
-                model_scale=model_scale,
-                model_key=model_name,
-                device=type("D", (), {"type": "cpu"})(),
-                fp16=False,
-                descriptor=None,
-                infer_fn=infer,
-                progress_callback=progress_callback,
-                on_progress=on_progress,
-            )
-        )
-    except JobCancelled:
-        from ..control import emit_cancelled
-
-        emit_cancelled(on_progress)
-        raise
-
-    # Alpha: Lanczos only on slim/ONNX path (sr_alpha not supported — see docs/help/backends.md).
-    out_alpha = prep.alpha
-    if prep.alpha is not None and prep.original_mode in ("RGBA", "LA") and prep.scale != 1.0:
-        from ..alpha_policy import upsample_alpha
-
-        if cfg.sr_alpha:
-            warnings.warn(
-                "--sr-alpha is not supported on the ONNX backend; using Lanczos for alpha.",
-                stacklevel=2,
-            )
-        out_alpha = upsample_alpha(
-            prep.alpha,
-            scale=prep.scale,
-            target_w=run_tw,
-            target_h=run_th,
-            sr_alpha=False,
-            allow_sr=False,
-        )
-    return finalize_result(
-        prep,
-        result,
-        on_progress=on_progress,
-        model_label=model_name,
-        out_alpha=out_alpha,
+    name = _denoise_model(cfg, effective_model(cfg), wdir)
+    infer = None
+    provider = "cpu"
+    if prep.scale > 1.0:
+        path = ensure_onnx_model(name, wdir)
+        if prep.show:
+            prep.log(f"ONNX model: {path.name}")
+        session, provider, lock = _ort_session(path)
+        infer = make_onnx_infer_fn(session, session.get_inputs()[0].name, run_lock=lock)
+    return LoadedModel(
+        name=name,
+        label=f"Backend: onnx/{provider}",
+        device=None,
+        fp16=False,
+        tile=_auto_tile() if cfg.tile in ("auto", None) else int(cfg.tile),
+        model_scale=int(ONNX_MODELS.get(name, {}).get("scale") or registry_scale(name)),
+        infer=infer,
     )
+
+
+def execute_onnx(cfg: UpscaleConfig, **callbacks: Any) -> Path:
+    """Run a job on ONNX Runtime (no PyTorch needed)."""
+    from ..engine import run_job
+
+    return run_job(cfg, load_onnx, **callbacks)

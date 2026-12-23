@@ -31,6 +31,9 @@ TEXT_OVERRIDES = {
     "Install tileupscale to keep pictures on your own computer.",
     "pl": "Wersja online: obraz jest wysyłany na serwery Hugging Face. "
     "Zainstaluj tileupscale, aby obrazy zostały na Twoim komputerze.",
+    "zh": "在线演示：图片会上传到 Hugging Face 进行处理。安装 tileupscale 即可让图片留在自己的电脑上。",
+    "ar": "نسخة تجريبية: تُرفع صورتك إلى Hugging Face لمعالجتها. "
+    "ثبّت tileupscale لتبقى صورك على حاسوبك.",
 }
 ALGORITHMS = ("nearest", "bilinear", "bicubic", "lanczos2", "lanczos3", "texture_residual")
 FORMATS = ("auto", "png", "jpeg", "webp", "tiff")
@@ -48,6 +51,9 @@ _PASS_THROUGH = (
     "strength",
     "denoise",
     "sr_alpha",
+    "bit_depth",
+    "draft",
+    "keep_metadata",
 )
 
 # Visitor messages, in the app's UI languages.
@@ -94,6 +100,12 @@ _TEXT = {
         'Wstrzymywanie i wznawianie jest wyłączone w wersji online.',
         '在线演示中无法暂停和继续。',
         'الإيقاف المؤقت والاستئناف متوقفان في النسخة التجريبية.',
+    ),
+    'tiles': (
+        'Map tiles are not in the online demo.',
+        'Kafelki map nie są dostępne w wersji online.',
+        '在线演示不支持导出地图切片。',
+        'تصدير بلاطات الخرائط غير متاح في النسخة التجريبية.',
     ),
     'settings': (
         'Settings must be a JSON object.',
@@ -192,6 +204,8 @@ def clean_settings(raw: dict) -> dict:
     if not isinstance(raw, dict):
         raise Refused("settings")
     clean = {k: raw[k] for k in _PASS_THROUGH if raw.get(k) is not None}
+    if raw.get("export_tiles"):
+        raise Refused("tiles")
 
     algorithm = raw.get("algorithm")
     if algorithm:

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tileupscale"
-version = "0.8.7"
-description = "Local AI image upscaler & MCP server: multi-pass Real-ESRGAN/HAT/SPAN to 16K+ BigTIFF with VRAM-safe tiled blending, seamless texture mode, and crop comparison."
+version = "0.9.0"
+description = "Local AI image upscaler for print: Real-ESRGAN tiles to 16K+ and BigTIFF. CLI, web UI and MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -20,6 +20,7 @@ dependencies = [
     "imagecodecs",
     "psd-tools>=1.9",
     "tqdm",
+    "psutil",  # free RAM for the memory checks
     "click",
     "numpy",
     "pydantic>=2.0",
@@ -119,12 +120,9 @@ module = [
     "tileupscale.cli",
     "tileupscale.compare",
     "tileupscale.config_resolver",
-    "tileupscale.engine",
     "tileupscale.io_utils",
     "tileupscale.mcp_server",
     "tileupscale.memmap_util",
-    "tileupscale.models",
     "tileupscale.suggest",
-    "tileupscale.tiling",
 ]
 ignore_errors = true

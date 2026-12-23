@@ -486,7 +486,7 @@ def test_sse_pause_resume_cancel_sequence(client: TestClient, tmp_path: Path):
         assert types.index("resumed") < types.index("cancelled")
 
 
-def test_job_quality_seam_and_diff(client: TestClient, tmp_path: Path):
+def test_job_quality_diff(client: TestClient, tmp_path: Path):
     import numpy as np
     from PIL import Image
 
@@ -510,9 +510,6 @@ def test_job_quality_seam_and_diff(client: TestClient, tmp_path: Path):
         if client.get(f"/api/jobs/{job_id}/result").status_code == 200:
             break
         time.sleep(0.05)
-    seam = client.get(f"/api/jobs/{job_id}/quality", params={"mode": "seam"})
-    assert seam.status_code == 200, seam.text
-    assert "seam_score" in seam.json()
     diff = client.get(f"/api/jobs/{job_id}/quality", params={"mode": "diff"})
     assert diff.status_code == 200, diff.text
     body = diff.json()

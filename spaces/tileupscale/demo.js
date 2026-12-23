@@ -1,6 +1,7 @@
 /* Online-demo layer, loaded before the app's own scripts. */
 (() => {
   "use strict";
+  window.__UPSCALE_DEMO__ = true; // the app must not send jobs ahead
   const realFetch = window.fetch.bind(window);
   let client = null;
   let lastShown = "";

@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import shutil
+import tempfile
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,9 +17,10 @@ from typing import Any
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from tileupscale.api import deps as D
-from tileupscale.api.uploads import read_upload
+from tileupscale.api.uploads import save_upload
 from tileupscale.tiling import JobCancelled
 
 router = APIRouter()
@@ -27,39 +32,53 @@ class ZipBody(BaseModel):
 @router.post("/api/zip")
 def api_zip(body: ZipBody) -> Response:
     """Zip completed job result files for batch download."""
-    import io
     import zipfile
 
     if not body.job_ids:
         raise HTTPException(400, "job_ids required")
     if len(body.job_ids) > 64:
         raise HTTPException(400, "too many jobs")
-    buf = io.BytesIO()
-    added = 0
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as zf:
-        for jid in body.job_ids:
-            result: Path | None = None
-            with D._jobs_lock:
-                job = D._jobs.get(jid)
-            if job is not None and job.output_path is not None and job.output_path.is_file():
-                result = job.output_path
-            else:
-                try:
-                    result = D._find_result_file(D._safe_job_dir(jid))
-                except HTTPException:
-                    continue
-            if result is None or not result.is_file():
-                continue
-            arc = f"{jid}_{result.name}"
-            zf.write(result, arcname=arc)
-            added += 1
-    if added == 0:
+    found: list[tuple[str, Path]] = []
+    missing: list[str] = []
+    for jid in body.job_ids:
+        with D._jobs_lock:
+            job = D._jobs.get(jid)
+        result: Path | None = job.output_path if job is not None else None
+        if result is None or not result.is_file():
+            try:
+                result = D._find_result_file(D._safe_job_dir(jid))
+            except HTTPException:
+                result = None
+        if result is None:
+            missing.append(jid)
+        else:
+            found.append((jid, result))
+    if not found:
         raise HTTPException(404, "No completed results to zip")
-    return Response(
-        content=buf.getvalue(),
+    D.JOBS_ROOT.mkdir(parents=True, exist_ok=True)
+    # Built on disk: a batch of large results does not fit in memory.
+    fd, name = tempfile.mkstemp(prefix="upscale-zip-", suffix=".zip", dir=D.JOBS_ROOT)
+    try:
+        with os.fdopen(fd, "wb") as raw, zipfile.ZipFile(raw, "w", zipfile.ZIP_STORED) as zf:
+            for jid, result in found:
+                zf.write(result, arcname=f"{jid}_{result.name}")
+            if missing:
+                zf.writestr("missing_results.txt", "\n".join(missing) + "\n")
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+    return FileResponse(
+        name,
         media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="upscale-batch.zip"'},
+        filename="upscale-batch.zip",
+        background=BackgroundTask(Path(name).unlink, missing_ok=True),
     )
+
+
+# Limits: every variant is a full model run on the crop.
+MAX_COMPARE_VARIANTS = 16
+MAX_COMPARE_RUNS = 4
+
 
 class CompareBody(BaseModel):
     models: list[str] = Field(default_factory=list)
@@ -69,7 +88,7 @@ class CompareBody(BaseModel):
     base_model: str = "RealESRGAN_x4plus"
     base_algorithm: str | None = None
     crop: dict[str, int]
-    scale: float = 4.0
+    scale: float = Field(4.0, gt=0, le=16)
     device: str = "auto"
     half: bool = False
 
@@ -83,9 +102,8 @@ class CompareRun:
     results: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
     message: str = ""
-    created_at: float = field(default_factory=lambda: __import__("time").time())
-
-
+    created_at: float = field(default_factory=time.time)
+    finished_at: float | None = None
 
 
 def _compare_worker(
@@ -98,10 +116,16 @@ def _compare_worker(
     half: bool,
 ) -> None:
     from tileupscale.compare import compare_variants
+    from tileupscale.engine import release_models
 
     try:
         # Share the process-wide execute lock so compare never overlaps a job.
-        with D._execute_lock:
+        # Another job may hold it for long (or be paused): stay cancellable.
+        while not D._execute_lock.acquire(timeout=0.25):
+            run.message = "waiting for the running job"
+            if run.cancel_event.is_set():
+                raise JobCancelled("cancelled")
+        try:
             results = compare_variants(
                 input_path,
                 run.dir,
@@ -113,6 +137,12 @@ def _compare_worker(
                 cancel_event=run.cancel_event,
                 progress=lambda msg, _frac: setattr(run, "message", msg),
             )
+        finally:
+            release_models()
+            D._execute_lock.release()
+        for row in results:
+            if row.get("path"):
+                row["path"] = D.shown_path(Path(row["path"]))
         run.results = results
         # Persist results for status after in-memory eviction
         try:
@@ -134,6 +164,8 @@ def _compare_worker(
         run.state = "error"
         run.error = str(exc)
         run.message = str(exc)
+    finally:
+        run.finished_at = time.time()
 
 
 @router.post("/api/compare")
@@ -163,30 +195,20 @@ async def api_compare(
             400, "Select at least one model, classical algorithm, or filter"
         )
 
+    if len(variants) > MAX_COMPARE_VARIANTS:
+        raise HTTPException(400, f"Compare at most {MAX_COMPARE_VARIANTS} variants at once")
+    with D._compare_lock:
+        if sum(r.state == "running" for r in D._compare_jobs.values()) >= MAX_COMPARE_RUNS:
+            raise HTTPException(429, "Too many comparisons are running")
+
     run_id = uuid.uuid4().hex
     run_dir = D.JOBS_ROOT / f"compare-{run_id}"
     run_dir.mkdir(parents=True, exist_ok=True)
-    from tileupscale.io_utils import is_vector_input, require_raster_suffix
-
     try:
-        suffix = require_raster_suffix(file.filename)
-    except ValueError as exc:
-        shutil.rmtree(run_dir, ignore_errors=True)
-        raise HTTPException(400, str(exc)) from exc
-    if is_vector_input(file.filename, file.content_type):
-        shutil.rmtree(run_dir, ignore_errors=True)
-        raise HTTPException(
-            400,
-            "Vector images are not supported. "
-            "Rasterize to PNG, TIFF, or another supported bitmap format first.",
-        )
-    input_path = run_dir / f"input{suffix}"
-    try:
-        content = await read_upload(file, D.MAX_UPLOAD_BYTES)
-    except HTTPException:
+        input_path = await save_upload(file, run_dir)
+    except BaseException:
         shutil.rmtree(run_dir, ignore_errors=True)
         raise
-    input_path.write_bytes(content)
     crop = CropRect(
         x=int(cb.crop.get("x", 0)),
         y=int(cb.crop.get("y", 0)),
@@ -205,13 +227,19 @@ async def api_compare(
     ).start()
     return {"id": run_id, "state": "running"}
 
+
+def _run_folder(run_id: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{32}", run_id):
+        raise HTTPException(404, "Compare run not found")
+    return D._compare_runs.get(run_id) or (D.JOBS_ROOT / f"compare-{run_id}")
+
+
 @router.get("/api/compare/{run_id}/status")
 def api_compare_status(run_id: str) -> dict[str, Any]:
     with D._compare_lock:
         run = D._compare_jobs.get(run_id)
     if run is None:
-        run_dir = D._compare_runs.get(run_id) or (D.JOBS_ROOT / f"compare-{run_id}")
-        run_dir = Path(run_dir)
+        run_dir = _run_folder(run_id)
         if not run_dir.is_dir():
             raise HTTPException(404, "Compare run not found")
         results: list[dict[str, Any]] = []
@@ -248,9 +276,7 @@ def api_compare_cancel(run_id: str) -> dict[str, str]:
 
 @router.get("/api/compare/{run_id}/{model:path}")
 def api_compare_result(run_id: str, model: str) -> FileResponse:
-    run_dir = D._compare_runs.get(run_id)
-    if run_dir is None:
-        run_dir = D.JOBS_ROOT / f"compare-{run_id}"
+    run_dir = _run_folder(run_id)
     safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in model)
     path = run_dir / f"compare_{safe}.png"
     if not path.is_file():

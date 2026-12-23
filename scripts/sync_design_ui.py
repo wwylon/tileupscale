@@ -17,9 +17,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DESIGN = ROOT / "plan" / "design"
 UI = ROOT / "ui"
 
-BRIDGE = """
-<script src="/ui/backend-bridge.js"></script>
-"""
+# Same order as in ui/*.html: core first, backend-bridge last.
+BRIDGE_PARTS = ("core", "system", "workspace", "run", "resume", "compare", "panel")
+BRIDGE = "\n".join(
+    ["", *(f'<script src="/ui/bridge/{name}.js"></script>' for name in BRIDGE_PARTS),
+     '<script src="/ui/backend-bridge.js"></script>', ""]
+)
 
 
 def _copy_tree(src: Path, dst: Path) -> None:

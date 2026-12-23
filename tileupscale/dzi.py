@@ -3,12 +3,57 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from .io_utils import to_uint8
+
+
+def _rgb_image(rgb: np.ndarray) -> Image.Image:
+    arr = np.ascontiguousarray(rgb)
+    if arr.ndim == 2:
+        arr = np.stack([arr, arr, arr], axis=-1)
+    return Image.fromarray(np.ascontiguousarray(to_uint8(arr[:, :, :3])), mode="RGB")
+
+
+def _write_levels(
+    image: Image.Image,
+    levels: int,
+    tile_size: int,
+    overlap: int,
+    quality: int,
+    fmt: str,
+    tile_path: Callable[[int, int, int], Path],
+) -> None:
+    """Write tiles for ``levels`` + 1 zoom levels; ``tile_path(level, col, row)`` names them.
+
+    Each level is made from the one above it, which is a quarter of the work each time.
+    """
+    w, h = image.size
+    for level in range(levels, -1, -1):
+        scale = 2 ** (levels - level)
+        lw, lh = max(1, math.ceil(w / scale)), max(1, math.ceil(h / scale))
+        if image.size != (lw, lh):
+            image = image.resize((lw, lh), Image.Resampling.LANCZOS)
+        for row in range(math.ceil(lh / tile_size)):
+            for col in range(math.ceil(lw / tile_size)):
+                # Deep Zoom: the overlap widens the crop on every side that has a neighbour.
+                box = (
+                    max(0, col * tile_size - overlap),
+                    max(0, row * tile_size - overlap),
+                    min(lw, (col + 1) * tile_size + overlap),
+                    min(lh, (row + 1) * tile_size + overlap),
+                )
+                path = tile_path(level, col, row)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tile = image.crop(box)
+                if fmt.lower() in ("jpg", "jpeg"):
+                    tile.save(path, format="JPEG", quality=quality)
+                else:
+                    tile.save(path, format="PNG")
 
 
 def export_dzi(
@@ -25,62 +70,24 @@ def export_dzi(
     ``output_path`` is the primary upscale result path; the DZI sidecar uses the same stem.
     """
     path = Path(output_path)
-    stem = path.with_suffix("").name
-    parent = path.parent
-    dzi_path = parent / f"{stem}.dzi"
-    files_dir = parent / f"{stem}_files"
-
-    arr = np.ascontiguousarray(rgb)
-    if arr.ndim == 2:
-        arr = np.stack([arr, arr, arr], axis=-1)
-    arr = arr[:, :, :3]
-    arr = to_uint8(arr)
-
-    h, w = arr.shape[:2]
-    max_level = int(math.ceil(math.log2(max(w, h)))) if max(w, h) > 1 else 0
-    # Deep Zoom levels: 0 = 1×1 up to max_level = full resolution
-    files_dir.mkdir(parents=True, exist_ok=True)
-
-    for level in range(max_level + 1):
-        scale = 2 ** (max_level - level)
-        lw = max(1, int(math.ceil(w / scale)))
-        lh = max(1, int(math.ceil(h / scale)))
-        level_dir = files_dir / str(level)
-        level_dir.mkdir(parents=True, exist_ok=True)
-        if scale == 1:
-            level_img = Image.fromarray(arr, mode="RGB")
-        else:
-            level_img = Image.fromarray(arr, mode="RGB").resize(
-                (lw, lh), Image.Resampling.LANCZOS
-            )
-        cols = int(math.ceil(lw / tile_size))
-        rows = int(math.ceil(lh / tile_size))
-        for row in range(rows):
-            for col in range(cols):
-                x0 = col * tile_size
-                y0 = row * tile_size
-                x1 = min(lw, x0 + tile_size)
-                y1 = min(lh, y0 + tile_size)
-                # overlap expands crop (Deep Zoom convention)
-                cx0 = max(0, x0 - overlap)
-                cy0 = max(0, y0 - overlap)
-                cx1 = min(lw, x1 + overlap)
-                cy1 = min(lh, y1 + overlap)
-                tile = level_img.crop((cx0, cy0, cx1, cy1))
-                tile_path = level_dir / f"{col}_{row}.{fmt}"
-                if fmt.lower() in ("jpg", "jpeg"):
-                    tile.save(tile_path, format="JPEG", quality=quality)
-                else:
-                    tile.save(tile_path, format="PNG")
-
-    dzi_xml = (
+    files = path.parent / f"{path.stem}_files"
+    image = _rgb_image(rgb)
+    w, h = image.size
+    # Deep Zoom levels: 0 = 1×1 up to the full resolution
+    levels = math.ceil(math.log2(max(w, h))) if max(w, h) > 1 else 0
+    _write_levels(
+        image, levels, tile_size, overlap, quality, fmt,
+        lambda level, col, row: files / str(level) / f"{col}_{row}.{fmt}",
+    )
+    dzi_path = path.parent / f"{path.stem}.dzi"
+    dzi_path.write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         f'<Image TileSize="{tile_size}" Overlap="{overlap}" Format="{fmt}" '
         'xmlns="http://schemas.microsoft.com/deepzoom/2008">\n'
         f'  <Size Width="{w}" Height="{h}"/>\n'
-        "</Image>\n"
+        "</Image>\n",
+        encoding="utf-8",
     )
-    dzi_path.write_text(dzi_xml, encoding="utf-8")
     return dzi_path
 
 
@@ -94,48 +101,15 @@ def export_xyz(
 ) -> Path:
     """Write a simple ``{stem}_xyz/{z}/{x}/{y}.{fmt}`` pyramid (C-004).
 
-    Zoom 0 is the full image as a single tile grid; higher ``z`` are downscaled
-    by powers of two (web-map style, origin top-left).
+    Zoom 0 shows the whole image; each higher ``z`` doubles the size (origin top-left).
     """
     path = Path(output_path)
-    stem = path.with_suffix("").name
-    root = path.parent / f"{stem}_xyz"
-
-    arr = np.ascontiguousarray(rgb)
-    if arr.ndim == 2:
-        arr = np.stack([arr, arr, arr], axis=-1)
-    arr = arr[:, :, :3]
-    arr = to_uint8(arr)
-
-    h, w = arr.shape[:2]
-    max_level = int(math.ceil(math.log2(max(w, h) / tile_size))) if max(w, h) > tile_size else 0
-    root.mkdir(parents=True, exist_ok=True)
-
-    for z in range(max_level + 1):
-        scale = 2 ** (max_level - z)
-        lw = max(1, int(math.ceil(w / scale)))
-        lh = max(1, int(math.ceil(h / scale)))
-        level_dir = root / str(z)
-        level_dir.mkdir(parents=True, exist_ok=True)
-        if scale == 1:
-            level_img = Image.fromarray(arr, mode="RGB")
-        else:
-            level_img = Image.fromarray(arr, mode="RGB").resize(
-                (lw, lh), Image.Resampling.LANCZOS
-            )
-        cols = int(math.ceil(lw / tile_size))
-        rows = int(math.ceil(lh / tile_size))
-        for y in range(rows):
-            for x in range(cols):
-                x0 = x * tile_size
-                y0 = y * tile_size
-                x1 = min(lw, x0 + tile_size)
-                y1 = min(lh, y0 + tile_size)
-                tile = level_img.crop((x0, y0, x1, y1))
-                tile_path = level_dir / str(x) / f"{y}.{fmt}"
-                tile_path.parent.mkdir(parents=True, exist_ok=True)
-                if fmt.lower() in ("jpg", "jpeg"):
-                    tile.save(tile_path, format="JPEG", quality=quality)
-                else:
-                    tile.save(tile_path, format="PNG")
+    root = path.parent / f"{path.stem}_xyz"
+    image = _rgb_image(rgb)
+    edge = max(image.size)
+    levels = math.ceil(math.log2(edge / tile_size)) if edge > tile_size else 0
+    _write_levels(
+        image, levels, tile_size, 0, quality, fmt,
+        lambda z, x, y: root / str(z) / str(x) / f"{y}.{fmt}",
+    )
     return root

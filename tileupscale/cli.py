@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import shlex
+from collections.abc import Iterator
 from pathlib import Path
 
 import click
 
 from .config import UpscaleConfig
 from .engine import execute
+from .job_prep import plan_output
 from .models import (
     DEFAULT_WEIGHTS_DIR,
     MODELS,
@@ -17,11 +20,12 @@ from .models import (
     ensure_model,
     model_status,
 )
-from .naming import resolve_output_path
+from .naming import OutputExists
 from .pipeline import DEFAULT_DISK_INTERMEDIATE_THRESHOLD
 from .schema import FilterSettings, NamePattern, OnExists
 
-IMAGE_GLOBS = ("*.png", "*.jpg", "*.jpeg", "*.tif", "*.tiff", "*.webp", "*.bmp")
+# ``watch`` stops retrying an unchanged file after this many failures.
+WATCH_MAX_ATTEMPTS = 3
 
 
 def settings_to_cli(cfg: UpscaleConfig) -> str:
@@ -40,7 +44,7 @@ def settings_to_cli(cfg: UpscaleConfig) -> str:
         parts += ["--crop", f"{x},{y},{w},{h}"]
     if cfg.strength != 1.0:
         parts += ["--strength", str(cfg.strength)]
-    if cfg.denoise != 0.5:
+    if cfg.denoise is not None:
         parts += ["--denoise", str(cfg.denoise)]
     if cfg.blend_model:
         parts += ["--blend-model", cfg.blend_model, "--blend", str(cfg.blend)]
@@ -63,12 +67,16 @@ def settings_to_cli(cfg: UpscaleConfig) -> str:
         parts += ["--color-contrast", str(f.color_contrast)]
     if f.halo_reduce:
         parts += ["--halo-reduce", str(f.halo_reduce)]
-    if getattr(cfg, "bit_depth", 8) not in (8, "8", None):
+    if str(cfg.bit_depth) != "8":
         parts += ["--bit-depth", str(cfg.bit_depth)]
-    if getattr(cfg, "export_tiles", None):
+    if cfg.export_tiles:
         parts += ["--export-tiles", str(cfg.export_tiles)]
-    if int(getattr(cfg, "batch_size", 1) or 1) > 1:
-        parts += ["--batch-size", str(int(cfg.batch_size))]
+    if cfg.batch_size > 1:
+        parts += ["--batch-size", str(cfg.batch_size)]
+    if cfg.draft:
+        parts.append("--draft")
+    if cfg.keep_metadata:
+        parts.append("--keep-metadata")
     if cfg.half:
         parts.append("--half")
     if cfg.cpu:
@@ -162,7 +170,8 @@ def _common_options(fn):
             "--device",
             default="auto",
             show_default=True,
-            type=click.Choice(["auto", "cuda", "cpu", "mps"], case_sensitive=False),
+            metavar="[auto|cuda|cuda:N|cpu|mps]",
+            help="Where to run; cuda:1 is the second GPU.",
         ),
         click.option("--cpu", is_flag=True, default=False),
         click.option("--half", is_flag=True, default=False),
@@ -186,7 +195,12 @@ def _common_options(fn):
         ),
         click.option("--crop", default=None, help="Crop region x,y,w,h"),
         click.option("--strength", type=float, default=1.0, show_default=True),
-        click.option("--denoise", type=float, default=0.5, show_default=True),
+        click.option(
+            "--denoise",
+            type=click.FloatRange(0.0, 1.0),
+            default=None,
+            help="Denoise strength for realesr-general-x4v3 (default: off)",
+        ),
         click.option("--blend-model", default=None),
         click.option("--blend", type=float, default=0.5, show_default=True),
         click.option(
@@ -299,6 +313,31 @@ def _common_options(fn):
             show_default=True,
             help="Micro-batch tiles within a strip (VRAM-sensitive)",
         ),
+        click.option(
+            "--draft",
+            is_flag=True,
+            default=False,
+            help="One model pass, then a plain resize: much faster above 4x, a little softer.",
+        ),
+        click.option(
+            "--keep-metadata",
+            is_flag=True,
+            default=False,
+            help="Copy EXIF data and the file date from the source (PNG, JPEG, WebP).",
+        ),
+        click.option(
+            "--resume",
+            is_flag=True,
+            default=False,
+            help="Save progress in a hidden folder next to the output, and continue from it "
+            "if an earlier --resume run was interrupted.",
+        ),
+        click.option(
+            "--low-priority",
+            is_flag=True,
+            default=False,
+            help="Run in the background priority class so the computer stays responsive.",
+        ),
     ]
     for opt in reversed(opts):
         fn = opt(fn)
@@ -339,15 +378,43 @@ def _apply_gpu_preset(kw: dict) -> None:
         kw["half"] = True
 
 
+def _lower_priority() -> None:
+    import os
+
+    try:
+        import psutil
+
+        idle = getattr(psutil, "BELOW_NORMAL_PRIORITY_CLASS", 10)
+        psutil.Process().nice(idle)
+    except Exception:  # noqa: BLE001 — only a courtesy, never stop the job
+        if hasattr(os, "nice"):
+            os.nice(10)
+
+
+@contextlib.contextmanager
+def _work_folder(cfg: UpscaleConfig) -> Iterator[None]:
+    """For ``--resume``: keep progress beside the output until the job is finished."""
+    if not cfg.resume_from_checkpoint or cfg.job_dir is not None:
+        yield
+        return
+    import shutil
+
+    out = plan_output(cfg)
+    cfg.job_dir = out.parent / f".{out.name}.tileupscale"
+    cfg.mid_pass_previews = False
+    yield
+    shutil.rmtree(cfg.job_dir, ignore_errors=True)
+
+
 def _execute_and_learn(cfg: UpscaleConfig) -> Path:
     from .speed_stats import run_and_learn
 
-    return run_and_learn(cfg, execute)
+    with _work_folder(cfg):
+        return run_and_learn(cfg, execute)
 
 
 def _execute_with_events(cfg: UpscaleConfig) -> None:
     """Run one job and print JSON-lines events: started, engine progress, completed/error."""
-    import contextlib
     import json as _json
     import sys
     import time
@@ -374,7 +441,7 @@ def _execute_with_events(cfg: UpscaleConfig) -> None:
     try:
         # Stray prints (model download progress, library notices) go to stderr so stdout
         # stays one JSON object per line.
-        with contextlib.redirect_stdout(sys.stderr):
+        with contextlib.redirect_stdout(sys.stderr), _work_folder(cfg):
             out = execute(cfg, on_progress=emit)
     except Exception as exc:  # noqa: BLE001
         emit({"type": "error", "error": type(exc).__name__, "message": str(exc)})
@@ -392,25 +459,13 @@ def _execute_with_events(cfg: UpscaleConfig) -> None:
     emit({"type": "completed", "output": str(out), "output_size": size, "seconds": round(seconds, 1)})
 
 
-def _apply_print_size(input: Path | None, kw: dict) -> None:
-    """Fold ``--print-size``/``--dpi`` into ``target_size`` for this input."""
-    print_size = kw.pop("print_size", None)
-    dpi = kw.pop("dpi", 300)
-    if not print_size:
+def _check_print_size(input: Path | None, kw: dict) -> None:
+    if not kw.get("print_size"):
         return
     if input is None:
         raise click.UsageError("--print-size needs an input image")
     if kw.get("scale") is not None or kw.get("target_size") is not None:
         raise click.UsageError("Use --print-size or --scale/--target-size, not both")
-    from .estimate_job import image_size
-    from .estimates import parse_print_size, target_size_for_print
-
-    try:
-        box_w, box_h = parse_print_size(print_size, dpi)
-        src_w, src_h = image_size(input)
-    except (ValueError, OSError) as exc:
-        raise click.UsageError(str(exc)) from exc
-    kw["target_size"] = target_size_for_print(src_w, src_h, box_w, box_h)
 
 
 def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConfig:
@@ -419,7 +474,7 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
     from .schema import CropRect, JobSettings, VectorizeSettings
 
     _apply_gpu_preset(kw)
-    _apply_print_size(input, kw)
+    _check_print_size(input, kw)
     crop = _parse_crop(kw.pop("crop", None))
     fmt = kw.pop("fmt", "auto")
     name_pattern = kw.pop("name_pattern")
@@ -434,12 +489,9 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
         halo_reduce=kw.pop("halo_reduce"),
         seamless=kw.pop("seamless"),
     )
-    bit_depth_raw = kw.pop("bit_depth", "8")
-    bit_depth: int | str = (
-        "auto" if str(bit_depth_raw).lower() == "auto" else int(bit_depth_raw)
-    )
-    export_tiles = kw.pop("export_tiles", None)
-    batch_size = int(kw.pop("batch_size", 1) or 1)
+    bit_depth_raw = str(kw.pop("bit_depth", "8")).lower()
+    if kw.pop("low_priority", False):
+        _lower_priority()
     vectorize = VectorizeSettings(
         engine=str(kw.pop("vectorize_engine") or "vtracer").lower(),
         color_precision=kw.pop("vectorize_color_precision"),
@@ -458,6 +510,8 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
         "target_size": kw.pop("target_size", None),
         "width": kw.pop("width", None),
         "height": kw.pop("height", None),
+        "print_size": kw.pop("print_size", None) or None,
+        "print_dpi": kw.pop("dpi", 300),
         "model": kw.pop("model", None) or "RealESRGAN_x4plus",
         "algorithm": kw.pop("algorithm", None),
         "tile": kw.pop("tile", "auto"),
@@ -469,7 +523,7 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
         "tiff_compression": kw.pop("tiff_compression", "lzw"),
         "crop": CropRect(x=crop[0], y=crop[1], w=crop[2], h=crop[3]) if crop else None,
         "strength": kw.pop("strength", 1.0),
-        "denoise": kw.pop("denoise", 0.5),
+        "denoise": kw.pop("denoise", None),
         "blend_model": kw.pop("blend_model", None),
         "blend": kw.pop("blend", 0.5),
         "filters": filters,
@@ -478,6 +532,11 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
         "sr_alpha": bool(kw.pop("sr_alpha", False)),
         "fast": bool(kw.pop("fast", False)),
         "quiet": bool(kw.pop("quiet", False)),
+        "bit_depth": "auto" if bit_depth_raw == "auto" else int(bit_depth_raw),
+        "export_tiles": kw.pop("export_tiles", None),
+        "batch_size": int(kw.pop("batch_size", 1) or 1),
+        "draft": bool(kw.pop("draft", False)),
+        "keep_metadata": bool(kw.pop("keep_metadata", False)),
         "disk_intermediate_threshold": kw.pop(
             "disk_intermediate_threshold", None
         ),
@@ -493,17 +552,19 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
     except Exception as exc:  # noqa: BLE001
         raise click.UsageError(str(exc)) from exc
 
-    return resolve_job(
-        js,
-        input=input,
-        output=output,
-        quiet=js.quiet,
-        cpu=device == "cpu",
-        bit_depth=bit_depth,
-        export_tiles=export_tiles,
-        batch_size=batch_size,
-        **kw,
-    )
+    try:
+        return resolve_job(
+            js,
+            input=input,
+            output=output,
+            quiet=js.quiet,
+            cpu=device == "cpu",
+            resume_from_checkpoint=bool(kw.pop("resume", False)),
+            replace_input=str(on_exists).lower() == "overwrite",
+            **kw,
+        )
+    except (ValueError, OSError) as exc:  # the image size is read for --print-size
+        raise click.UsageError(str(exc)) from exc
 
 
 class DefaultUpscaleGroup(click.Group):
@@ -566,21 +627,10 @@ def upscale_cmd(
     if dry_run:
         import json as _json
 
-        from .estimate_job import estimate_job, format_report
+        from .estimate_job import estimate_config, format_report
 
         try:
-            report = estimate_job(
-                input,
-                scale=cfg.scale if cfg.scale is not None or cfg.target_size or cfg.width else 4.0,
-                target_size=cfg.target_size,
-                width=cfg.width,
-                height=cfg.height,
-                model=cfg.model,
-                device=cfg.resolved_device_str(),
-                half=cfg.half,
-                tile=cfg.tile if isinstance(cfg.tile, int) else None,
-                algorithm=cfg.algorithm,
-            )
+            report = estimate_config(cfg)
         except ValueError as exc:
             raise click.UsageError(str(exc)) from exc
         click.echo(_json.dumps(report, indent=2) if as_json else format_report(report))
@@ -588,38 +638,24 @@ def upscale_cmd(
     _execute_and_learn(cfg)
 
 
-def _list_images(input_dir: Path) -> list[Path]:
-    """Non-recursive image listing (same globs as batch)."""
-    files: list[Path] = []
-    for pattern in IMAGE_GLOBS:
-        files.extend(sorted(input_dir.glob(pattern)))
-        files.extend(sorted(input_dir.glob(pattern.upper())))
-    seen: set[Path] = set()
-    unique: list[Path] = []
-    for f in files:
-        if f not in seen:
-            seen.add(f)
-            unique.append(f)
-    return unique
+def _list_images(input_dir: Path, *, recursive: bool = False) -> list[Path]:
+    """Supported images in a folder, sorted by path."""
+    from .io_utils import INPUT_SUFFIXES
+
+    entries = input_dir.rglob("*") if recursive else input_dir.iterdir()
+    return sorted(p for p in entries if p.suffix.lower() in INPUT_SUFFIXES and p.is_file())
 
 
 def _run_folder_job(src: Path, output_dir: Path, kw: dict) -> str | None:
     """Process one file into output_dir. Returns error string or None."""
     cfg = _cfg_from_opts(src, output_dir / src.name, **kw)
-    if cfg.name_pattern:
-        model_token = cfg.algorithm if cfg.algorithm else cfg.model
-        resolved = resolve_output_path(
-            output_dir,
-            stem=src.stem,
-            scale=cfg.scale or "auto",
-            model=model_token,
-            ext=cfg.format if cfg.format != "auto" else src.suffix.lstrip(".") or "png",
-            pattern=cfg.name_pattern,
-        )
-        if resolved is None:
-            click.echo(f"Skip {src.name} (exists)")
-            return None
-        cfg.output = resolved
+    try:
+        plan_output(cfg)  # header only: skip finished files without decoding them
+    except OutputExists:
+        click.echo(f"Skip {src.name} (exists)")
+        return None
+    except Exception:  # noqa: BLE001 — the real run below reports what is wrong
+        pass
     click.echo(f"=== {src.name} ===")
     try:
         _execute_and_learn(cfg)
@@ -632,20 +668,29 @@ def _run_folder_job(src: Path, output_dir: Path, kw: dict) -> str | None:
 @cli.command("batch")
 @click.argument("input_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
 @click.argument("output_dir", type=click.Path(file_okay=False, path_type=Path))
+@click.option(
+    "--recursive", "-r", is_flag=True, default=False, help="Include subfolders and keep their layout."
+)
 @_common_options
-def batch_cmd(input_dir: Path, output_dir: Path, **kw) -> None:
-    """Upscale all images in INPUT_DIR into OUTPUT_DIR (non-recursive)."""
+def batch_cmd(input_dir: Path, output_dir: Path, recursive: bool, **kw) -> None:
+    """Upscale all images in INPUT_DIR into OUTPUT_DIR."""
     output_dir.mkdir(parents=True, exist_ok=True)
     # Batch always uses a name pattern (explicit or default).
     if kw.get("name_pattern") is None:
         kw["name_pattern"] = "{stem}_{scale}x_{model}.{ext}"
-    unique = _list_images(input_dir)
+    unique = _list_images(input_dir, recursive=recursive)
+    if recursive:  # results of an earlier run inside the input folder are not inputs
+        done = output_dir.resolve()
+        if done != input_dir.resolve():
+            unique = [p for p in unique if done not in p.resolve().parents]
     if not unique:
         raise click.UsageError(f"No images found in {input_dir}")
 
     errors: list[str] = []
     for src in unique:
-        err = _run_folder_job(src, output_dir, kw)
+        folder = output_dir / src.parent.relative_to(input_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+        err = _run_folder_job(src, folder, kw)
         if err:
             errors.append(err)
     if errors:
@@ -680,6 +725,10 @@ def watch_cmd(
     """Poll INPUT_DIR for new images and upscale them into OUTPUT_DIR."""
     import time
 
+    if input_dir.resolve() == output_dir.resolve():
+        raise click.UsageError(
+            "INPUT_DIR and OUTPUT_DIR must differ: watch would upscale its own results again."
+        )
     output_dir.mkdir(parents=True, exist_ok=True)
     if kw.get("name_pattern") is None:
         kw["name_pattern"] = "{stem}_{scale}x_{model}.{ext}"
@@ -687,17 +736,28 @@ def watch_cmd(
     if str(kw.get("on_exists", "number")).lower() == "number":
         kw["on_exists"] = "skip"
 
-    processed: set[str] = set()
+    # A file is identified by path, time and size, so an edited file is looked at again.
+    processed: set[tuple[str, int, int]] = set()
+    failures: dict[tuple[str, int, int], int] = {}
     click.echo(f"Watching {input_dir} → {output_dir} (interval {interval}s). Ctrl+C to stop.")
     try:
         while True:
             for src in _list_images(input_dir):
-                key = str(src.resolve())
+                try:
+                    st = src.stat()
+                except OSError:
+                    continue
+                key = (str(src.resolve()), st.st_mtime_ns, st.st_size)
                 if key in processed:
                     continue
                 err = _run_folder_job(src, output_dir, kw)
                 if err is None:
                     processed.add(key)
+                    continue
+                failures[key] = failures.get(key, 0) + 1
+                if failures[key] >= WATCH_MAX_ATTEMPTS:
+                    processed.add(key)
+                    click.echo(f"Giving up on {src.name} until the file changes", err=True)
                 else:
                     click.echo(f"Will retry {src.name}", err=True)
             if once:
@@ -991,6 +1051,7 @@ def ui_cmd(host: str, port: int, share: bool, gradio: bool) -> None:
         raise click.ClickException(
             "Gradio required: pip install 'tileupscale[ui]'"
         ) from exc
+    click.echo("The Gradio UI is deprecated and will be removed. Use: tileupscale serve", err=True)
     launch(host=host, port=port, share=share)
 
 

@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 import warnings
 from pathlib import Path
+from typing import Any
 
 from .model_dir import default_weights_dir
 
@@ -132,16 +133,27 @@ def registry_scale(name: str, default: int = 4) -> int:
     return int(meta.get("scale", default))
 
 
+def effective_model(cfg: Any) -> str:
+    """Model a config runs: ``fast`` replaces the chosen one."""
+    return FAST_MODEL if getattr(cfg, "fast", False) else cfg.model
+
+
 def resolve_device(requested: str):
     import torch
 
     if requested == "cpu":
         return torch.device("cpu")
-    if requested == "cuda":
+    if requested.startswith("cuda"):
         if not torch.cuda.is_available():
             warnings.warn("CUDA not available, falling back to CPU.", stacklevel=2)
             return torch.device("cpu")
-        return torch.device("cuda")
+        index = requested.partition(":")[2]
+        if index and int(index) >= torch.cuda.device_count():
+            raise ValueError(
+                f"No GPU {requested}: this machine has {torch.cuda.device_count()} "
+                "(numbered from cuda:0)."
+            )
+        return torch.device(requested)
     if requested == "mps":
         if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
             return torch.device("mps")
@@ -484,6 +496,8 @@ def ensure_model(name: str, weights_dir: Path = DEFAULT_WEIGHTS_DIR) -> Path:
             _save_stored_hash(dest, actual)
             meta["sha256"] = actual
             return dest
+        if expected is None:
+            return dest  # external URL without a pinned hash: nothing to compare
         if stored == expected or _sha256(dest) == expected:
             if stored != expected:
                 _save_stored_hash(dest, expected)
@@ -493,9 +507,7 @@ def ensure_model(name: str, weights_dir: Path = DEFAULT_WEIGHTS_DIR) -> Path:
 
     if placeholder:
         raise RuntimeError(
-            f"Model {name} has no pinned sha256 yet. Pass "
-            "UPSCALE_TRUST_MODEL_DOWNLOAD=1 once to pin the first download, "
-            "or set a real hash in the registry."
+            f"Model {name} has no pinned sha256 yet. Set a real hash in the registry."
         )
 
     print(f"Downloading {name} ...")
@@ -508,43 +520,6 @@ def ensure_model(name: str, weights_dir: Path = DEFAULT_WEIGHTS_DIR) -> Path:
             f"Hash mismatch for {name}: expected {expected}, got {actual}"
         )
     _save_stored_hash(dest, actual)
-    return dest
-
-
-def ensure_model_trust_placeholder(
-    name: str, weights_dir: Path = DEFAULT_WEIGHTS_DIR
-) -> Path:
-    """First-trusted download for PLACEHOLDER_* hashes (explicit opt-in)."""
-    import os
-
-    if os.environ.get("UPSCALE_TRUST_MODEL_DOWNLOAD", "").strip() not in (
-        "1",
-        "true",
-        "yes",
-    ):
-        return ensure_model(name, weights_dir)
-    weights_dir.mkdir(parents=True, exist_ok=True)
-    catalog = all_models(weights_dir)
-    if name not in catalog:
-        return ensure_model(name, weights_dir)
-    meta = catalog[name]
-    expected = meta.get("sha256")
-    if not (isinstance(expected, str) and expected.startswith("PLACEHOLDER_")):
-        return ensure_model(name, weights_dir)
-    url_path = (meta.get("url") or "").split("?")[0]
-    ext = Path(url_path).suffix or ".pth"
-    dest = weights_dir / f"{name}{ext}"
-    if dest.exists():
-        actual = _sha256(dest)
-        _save_stored_hash(dest, actual)
-        meta["sha256"] = actual
-        return dest
-    print(f"Downloading {name} (trusted first pin) ...")
-    _download_with_retries(meta["url"], dest)
-    actual = _sha256(dest)
-    _save_stored_hash(dest, actual)
-    meta["sha256"] = actual
-    print(f"  Pinned sha256 for {name}: {actual}")
     return dest
 
 

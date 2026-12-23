@@ -6,6 +6,50 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-23
+
+### Fixed
+- Results are no longer deleted too early: a job's age counts from when it finishes, and large batches keep all results.
+- An error while a web job starts no longer stops every later job.
+- `batch` and `watch` check the real output name first: no silent overwriting, no repeated work, no loop when `watch` gets the same input and output folder.
+- Files are written under a temporary name first, so a crash cannot leave a broken result.
+- Results above 179 megapixels can be previewed and used as input again.
+- `--dry-run` uses `--crop`, `--fast` and the output format; memory estimates follow the real passes; rotated phone photos show the right size.
+- Resuming never reuses pass files made with other settings.
+- A tile size lowered after running out of memory is kept for the following passes.
+- A comparison or benchmark no longer hangs behind a paused job.
+- Strength blend and film grain round instead of cutting off (they darkened by up to one level). Transparent images saved as JPEG get a white background. PNG and JPEG keep the DPI value.
+- 16-bit PNG input keeps its full depth with `--bit-depth 16` or `auto`, and 16-bit grayscale PNGs no longer turn white.
+- The desktop app picks a free port when 8787 is used by another program.
+- After a page reload, the web app finds its running jobs again.
+- Windows app: download buttons can save files. The window had downloads switched off.
+- Filters keep 16-bit detail; they used to round to 8 bits.
+- `--print-size` writes the chosen DPI into the file, so it opens at that paper size.
+- Web app: the CLI line shows `--algorithm` for classical methods.
+
+### Added
+- `--resume`, `--draft`, `--keep-metadata`, `--low-priority`, `batch --recursive` and `--device cuda:1`.
+- Web app: 16-bit colour, keep metadata and draft. A batch is sent to the server ahead of time.
+- Web app: a **Jobs** window (History → All jobs) with progress, time left, disk use, download, open folder, cancel and delete.
+- Web app and API: size by paper (`print_size` + `print_dpi`) and zoomable tiles (Deep Zoom or XYZ), downloaded as a ZIP.
+- Fully transparent areas skip the model.
+
+### Changed
+- `upscale a.png a.png` no longer replaces the original without asking; `--on-exists overwrite` allows it.
+- `--bit-depth auto` with a 16-bit PNG now writes a 16-bit TIFF, as it already did for TIFF input.
+- Much less memory: 2x output no longer builds the full 4x image, and strength and filters work in row bands (strength 13x → 1.6x the image size in our benchmark, filters 20x → 2.6x).
+- The model stays loaded between images of a batch, and is freed after 5 idle minutes in the web and MCP servers.
+- NVIDIA GPUs: tiles are sent as bytes. With half precision RealESRGAN ran about 1.5x faster on an RTX 1000 laptop GPU.
+- PNG saving is faster, for files 5–11% larger.
+- `--denoise` is off unless you set it. Exactly 0.5 still means off in this release, with a warning.
+- `psutil` is now installed, so memory checks have real numbers.
+
+### Deprecated
+- The Gradio UI (`tileupscale ui --gradio`) will be removed in a later release. Use `tileupscale serve`.
+
+### Removed
+- The "seam score" in the web app and API: it did not measure tile seams.
+
 ## [0.8.7] - 2026-12-21
 
 ### Changed

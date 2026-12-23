@@ -10,7 +10,7 @@ from typing import Any
 
 from .benchmark import user_config_dir
 from .estimates import megapixels
-from .pipeline import compute_passes
+from .geometry import planned_passes
 
 _lock = threading.Lock()
 MAX_RUNS = 200
@@ -55,6 +55,7 @@ def work_megapixels(
     algorithm: str | None = None,
     tile: int | None = None,
     overlap: int = 0,
+    draft: bool = False,
 ) -> float:
     """Same work units used by ``estimate_time_seconds`` (and recording).
 
@@ -70,7 +71,7 @@ def work_megapixels(
     if algorithm:
         # Classical is one resize; charge by output megapixels.
         return megapixels(max(1, round(src_w * scale)), max(1, round(src_h * scale)))
-    passes = compute_passes(scale, model_scale)
+    passes = planned_passes(scale, model_scale, draft=draft)
     if passes == 0:
         return 0.0
     work = 0.0
@@ -251,6 +252,7 @@ def record_from_job(
     half: bool = False,
     algorithm: str | None = None,
     model_scale: int = 4,
+    draft: bool = False,
 ) -> dict[str, Any] | None:
     work = work_megapixels(
         src_w,
@@ -258,6 +260,7 @@ def record_from_job(
         scale,
         model_scale=model_scale,
         algorithm=algorithm,
+        draft=draft,
     )
     return record_speed_sample(
         model=model,
@@ -289,16 +292,14 @@ def record_cfg_run(cfg: Any, seconds: float) -> dict[str, Any] | None:
     Never raises: calibration is best effort and must not fail an upscale.
     """
     try:
-        from PIL import Image
-
         from .estimates import output_dimensions
-        from .models import FAST_MODEL, registry_scale
+        from .io_utils import probe_image_size
+        from .models import effective_model, registry_scale
         from .system import gather_system_info
 
         if cfg.input is None:
             return None
-        with Image.open(cfg.input) as im:
-            src_w, src_h = im.size
+        src_w, src_h = probe_image_size(cfg.input)
         if cfg.crop is not None:
             src_w, src_h = max(1, int(cfg.crop[2])), max(1, int(cfg.crop[3]))
         _w, _h, scale = output_dimensions(
@@ -309,7 +310,7 @@ def record_cfg_run(cfg: Any, seconds: float) -> dict[str, Any] | None:
             width=cfg.width,
             height=cfg.height,
         )
-        model = FAST_MODEL if getattr(cfg, "fast", False) else cfg.model
+        model = effective_model(cfg)
         info = gather_system_info(device=cfg.resolved_device_str(), fp16=cfg.half)
         return record_from_job(
             model=model,
@@ -321,6 +322,7 @@ def record_cfg_run(cfg: Any, seconds: float) -> dict[str, Any] | None:
             half=bool(cfg.half),
             algorithm=cfg.algorithm,
             model_scale=registry_scale(model),
+            draft=cfg.draft,
         )
     except Exception:  # noqa: BLE001
         return None

@@ -69,6 +69,7 @@ def sweep_orphan_temps(
                 roots.append(Path(local) / "Upscale" / "jobs")
             roots.append(Path(tempfile.gettempdir()) / "upscale-jobs")
 
+    job_roots = {r.resolve() for r in roots[1:]}
     seen: set[Path] = set()
     for root in roots:
         try:
@@ -90,6 +91,8 @@ def sweep_orphan_temps(
                     continue
                 if not any(child.name.startswith(p) for p in _TEMP_DIR_PREFIXES):
                     continue
+                if child.name == "upscale-jobs" or child in job_roots:
+                    continue  # the jobs folder has its own expiry
                 age = _age_s(child, now)
                 if age is None or age < ttl:
                     continue
@@ -117,9 +120,11 @@ def sweep_orphan_temps(
                 age = _age_s(path, now)
                 if age is None or age < ttl:
                     continue
-                # Keep mmaps that still have a strip checkpoint (job TTL purge owns those).
-                ck = path.parent / "checkpoints" / "strip.json"
-                if ck.is_file():
+                # Keep files a job can still resume from (the job expiry owns those).
+                folder = path.parent
+                if (folder / "checkpoints" / "strip.json").is_file() or any(
+                    folder.glob("pass_*_complete.json")
+                ):
                     continue
                 try:
                     path.unlink(missing_ok=True)

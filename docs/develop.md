@@ -31,7 +31,7 @@ choice (it stays for the current tab; picking a language clears it). Regenerate
 
 ## Localization (web UI)
 
-All four pages (`index`, `simple`, `library`, `cli`) and `ui/bridge/core.js` / `backend-bridge.js` read their
+All four pages (`index`, `simple`, `library`, `cli`) and the scripts in `ui/bridge/` read their
 user-visible text from one flat catalogue: `locales/en.json` (English source, key → ICU message) and
 `locales/pl.json`, served at `/api/locales/{code}`. The runtime is `ui/i18n.js`, loaded before `support.js`.
 
@@ -48,6 +48,14 @@ user-visible text from one flat catalogue: `locales/en.json` (English source, ke
   `tests/test_locales.py` checks every key used under `ui/` exists in `en.json`, `pl.json` ⊆ `en.json`,
   and that inline English equals the catalogue.
 
+## Web page scripts
+
+`ui/backend-bridge.js` only starts the page. The code is in `ui/bridge/`, loaded in this order by every page:
+`core` (helpers, server error texts, settings mapping), `system` (device, models, estimates), `workspace`
+(save and restore), `run` (upload, follow, batch, cancel), `resume`, `compare`, `panel` (Jobs window).
+Files share `window.__UpscaleBridge` (`B.name`); methods the pages call go into `B.actions`, which is
+`window.UpscaleBackend`. `tests/test_ui_bridge.py` loads them in Node and checks page, scripts and server together.
+
 ## Run
 
 Use the `verify` gate above (`uv sync --locked --extra dev --extra server --extra mcp`, then ruff, mypy, `upscale --help`, pytest, and `scripts/cpu_smoke.py`). `pip install -e ".[dev,server,mcp]"` still installs the same extras when uv is not in use.
@@ -55,12 +63,12 @@ Use the `verify` gate above (`uv sync --locked --extra dev --extra server --extr
 ## UI entry
 
 - **Preferred:** `tileupscale serve` (design UI in `ui/` + FastAPI).
-- **`tileupscale ui`** redirects to `serve` (port 8787 when the Gradio default 7860 is left unchanged). Pass `--gradio` for the deprecated Gradio UI.
+- **`tileupscale ui`** redirects to `serve` (port 8787 when the Gradio default 7860 is left unchanged). Pass `--gradio` for the deprecated Gradio UI; it will be removed in a later release.
 - **Desktop shell** opens `/{locale}/` from the `upscale_lang` cookie / system preference (falls back to `en`).
 
-## Vendored Babel (large file on purpose)
+## No Babel
 
-`ui/vendor/babel.min.js` is ~3 MB (`@babel/standalone`). The web UI ships a few `.jsx` bridge files and compiles them in the browser at load time (`ui/support.js`), with this local copy as the offline/CDN-fallback so `tileupscale serve` works without network. That is why the repo has a vendored file above 2 MB. A future build step that precompiles JSX would remove the need to ship it; until then, leave the file in place and do not strip it from the public export.
+The UI has no `.jsx` files, so the 3 MB `ui/vendor/babel.min.js` was removed. `ui/support.js` still knows its path and would ask for it only if a page loaded a JSX component; a design sync that adds one must bring the file back.
 
 ## Packaging / smoke
 
@@ -119,7 +127,10 @@ macOS packaging is postponed (`desktop/MAC_SMOKE.md`).
 ## Module map (detail)
 
 - `tileupscale/cli.py` — Click entry
-- `tileupscale/engine.py` — shared run path
+- `tileupscale/engine.py` — one run path for all backends; a backend only supplies a loader
+- `tileupscale/planning.py` — size, memory, disk and time estimates for CLI, MCP and API
+- `tileupscale/rows.py` — resizing and filters in row bands (low memory)
+- `tileupscale/worker.py` — the job thread used by the web and MCP servers
 - `tileupscale/server.py` — FastAPI app shell + job worker; routers under `upscale/api/`
 - `tileupscale/api/media_routes.py` — `/api/estimate`, `/api/decode-preview`, `/api/preflight`
 - `tileupscale/mcp_server.py` — MCP stdio tools
@@ -130,6 +141,7 @@ macOS packaging is postponed (`desktop/MAC_SMOKE.md`).
 - `tileupscale/tiling.py` — feather-blended tiles
 - `tileupscale/models.py` — registry, download + hash verify
 - `tileupscale/web.py` — Gradio (legacy; `--gradio` only)
+- `scripts/bump_version.py`, `bench.py`, `test_parallel.py` — set the version everywhere, measure speed and memory, run the tests in parallel
 - `desktop/` — pywebview shell
 - `android/` — mobile skeleton
 - `models/` — downloaded weights (gitignored)

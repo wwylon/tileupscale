@@ -8,7 +8,7 @@ from tileupscale.checkpoint import (
     load_strip_checkpoint,
     save_strip_checkpoint,
 )
-from tileupscale.quality import diff_metrics, strip_seam_score
+from tileupscale.quality import diff_metrics
 
 
 def test_strip_checkpoint_listed(tmp_path):
@@ -52,12 +52,7 @@ def test_strip_checkpoint_rejects_tile_mismatch(tmp_path):
     assert load_strip_checkpoint(tmp_path, expect_tile=8) is None
 
 
-def test_seam_and_diff():
-    left = np.zeros((4, 10, 3), dtype=np.uint8)
-    right = np.zeros((4, 10, 3), dtype=np.uint8)
-    right[:, :4, :] = 255
-    score = strip_seam_score(left, right, overlap=4)
-    assert score > 100
+def test_diff_metrics():
     same = np.zeros((4, 4, 3), dtype=np.uint8)
     m = diff_metrics(same, same.copy())
     assert m["mae"] == 0.0

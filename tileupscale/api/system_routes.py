@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from tileupscale.api import deps as D
-from tileupscale.api.uploads import read_upload
+from tileupscale.api.uploads import save_upload
 from tileupscale.estimates import model_fits_vram
 from tileupscale.help_content import get_help, list_topics
 from tileupscale.models import DEFAULT_WEIGHTS_DIR, MODELS, all_models, weights_path
@@ -144,27 +144,15 @@ async def api_suggest(
     file: UploadFile = File(...),
     fast: bool = Form(False),
 ) -> dict[str, Any]:
-    from tileupscale.io_utils import is_vector_input, require_raster_suffix
     from tileupscale.suggest import suggest_model
 
-    job_dir = Path(tempfile.mkdtemp(prefix="upscale-suggest-"))
-    try:
+    with tempfile.TemporaryDirectory(prefix="upscale-suggest-") as td:
+        path = await save_upload(file, Path(td))
         try:
-            suffix = require_raster_suffix(file.filename)
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        if is_vector_input(file.filename, file.content_type):
-            raise HTTPException(
-                400,
-                "Vector images are not supported. "
-                "Rasterize to PNG, TIFF, or another supported bitmap format first.",
-            )
-        dest = job_dir / f"input{suffix}"
-        content = await read_upload(file, D.MAX_UPLOAD_BYTES)
-        dest.write_bytes(content)
-        return suggest_model(dest, fast=fast)
-    finally:
-        shutil.rmtree(job_dir, ignore_errors=True)
+            return await run_in_threadpool(suggest_model, path, fast=fast)
+        except OSError as exc:
+            raise HTTPException(400, f"Could not read image: {exc}") from exc
+
 
 class BenchmarkBody(BaseModel):
     path: str
@@ -189,7 +177,10 @@ def api_benchmark(body: BenchmarkBody) -> dict[str, Any]:
             "benchmark path must be under the jobs temp directory "
             f"({jobs_root})",
         )
-    with D._execute_lock:
+    # A paused job keeps the lock until it is resumed: say so instead of hanging.
+    if not D._execute_lock.acquire(timeout=5):
+        raise HTTPException(409, "Another job is running or paused. Try again when it is done.")
+    try:
         return run_benchmark(
             p,
             model=body.model,
@@ -197,6 +188,8 @@ def api_benchmark(body: BenchmarkBody) -> dict[str, Any]:
             crop_size=body.crop_size,
             scale=body.scale,
         )
+    finally:
+        D._execute_lock.release()
 
 @router.get("/api/locales/{code}")
 def api_locale(code: str) -> JSONResponse:

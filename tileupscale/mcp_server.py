@@ -118,16 +118,6 @@ def _clear_job(job_id: str) -> None:
     JOBS.untrack(job_id)
 
 
-def _target_from_print(input_path: str, print_size: str, dpi: int) -> int:
-    """Long-edge pixels that fit the image into ``print_size`` (such as 60x90cm) at ``dpi``."""
-    from .estimate_job import image_size
-    from .estimates import parse_print_size, target_size_for_print
-
-    src_w, src_h = image_size(input_path)
-    box_w, box_h = parse_print_size(print_size, dpi)
-    return target_size_for_print(src_w, src_h, box_w, box_h)
-
-
 def _execute_and_learn(cfg: Any) -> Path:
     from .speed_stats import run_and_learn
 
@@ -288,17 +278,17 @@ def build_mcp() -> Any:
                 }
             if not Path(input_path).is_file():
                 return {"status": "error", "error": f"No such image file: {input_path}"}
-            if print_size:
-                target_size = _target_from_print(input_path, print_size, dpi)
-            elif scale is None and target_size is None:
+            if not given:
                 scale = 4.0
 
             def build(cancel: threading.Event) -> Any:
                 return _cfg(
                     input_path,
                     output_path,
-                    scale=scale if target_size is None else None,
+                    scale=scale,
                     target_size=target_size,
+                    print_size=print_size,
+                    print_dpi=dpi,
                     model=model,
                     device=device,
                     half=half,
@@ -375,13 +365,13 @@ def build_mcp() -> Any:
         memory fits (vram_fit), ok or blocked, and a list of checks with warnings, for example a
         target above the 200 megapixel limit.
         """
-        from .estimate_job import estimate_job
+        from .estimate_job import estimate_job, target_for_print
 
         try:
             if print_size:
                 if scale is not None or target_size is not None:
                     return {"status": "error", "error": "Use print_size or scale/target_size, not both"}
-                target_size = _target_from_print(input_path, print_size, dpi)
+                target_size = target_for_print(input_path, print_size, dpi)
             elif scale is None and target_size is None:
                 scale = 4.0
             report = estimate_job(
@@ -425,21 +415,14 @@ def build_mcp() -> Any:
         Returns job_id, status ("done", "cancelled" or "error") and one result per image with its
         input, output and either ok true or an error message.
         """
-        from .cli import IMAGE_GLOBS
+        from .cli import _list_images
 
         ind = Path(input_dir)
+        if not ind.is_dir():
+            return {"status": "error", "error": f"No such folder: {input_dir}"}
         outd = Path(output_dir)
         outd.mkdir(parents=True, exist_ok=True)
-        files: list[Path] = []
-        for pattern in IMAGE_GLOBS:
-            files.extend(sorted(ind.glob(pattern)))
-            files.extend(sorted(ind.glob(pattern.upper())))
-        seen: set[Path] = set()
-        unique = []
-        for f in files:
-            if f not in seen:
-                seen.add(f)
-                unique.append(f)
+        unique = _list_images(ind)
         if not unique:
             return {"status": "error", "error": f"No images in {input_dir}"}
 

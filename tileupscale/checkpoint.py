@@ -195,7 +195,7 @@ def load_strip_checkpoint(
     }
     carry_path = root / "strip_carry.npz"
     needs_carry = bool(raw.get("has_carry")) or meta.flush_row > 0
-    if carry_path.is_file():
+    if carry_path.is_file() and extras["has_carry"]:
         try:
             with np.load(carry_path) as z:
                 extras["carry_canvas"] = np.array(z["canvas"])
@@ -203,6 +203,9 @@ def load_strip_checkpoint(
                 if "carry_top" in z.files:
                     extras["carry_top"] = int(z["carry_top"][0])
         except (OSError, ValueError, KeyError):
+            return None
+        if extras["carry_top"] != meta.flush_row:
+            # Crash between writing the carry file and strip.json: they do not match.
             return None
     elif needs_carry and meta.flush_row > 0 and meta.flush_row < meta.out_h:
         # Metadata claims progress past row 0 but carry is missing — unsafe.
@@ -217,6 +220,17 @@ def clear_strip_checkpoint(job_dir: Path | str) -> None:
         p = root / name
         if p.is_file():
             p.unlink(missing_ok=True)
+
+
+def clear_work_files(job_dir: Path | str) -> None:
+    """Delete raw pass buffers of a finished job (previews and the result stay)."""
+    clear_strip_checkpoint(job_dir)
+    for pattern in ("pass_*_out.*", "pass_*_spill.*", "pass_*_complete.json*"):
+        for p in Path(job_dir).glob(pattern):
+            try:
+                p.unlink()
+            except OSError:  # still mapped somewhere (Windows): the TTL sweep gets it
+                pass
 
 
 def pass_complete_meta_path(job_dir: Path | str, pass_index: int) -> Path:
@@ -234,6 +248,7 @@ def save_pass_complete(
     job_dir: Path | str,
     pass_index: int,
     arr: np.ndarray,
+    key: str = "",
 ) -> Path:
     """Persist a finished pass output under the job dir for multi-pass resume."""
     jd = Path(job_dir)
@@ -271,7 +286,8 @@ def save_pass_complete(
     tmp_meta = jd / f"pass_{pass_index}_complete.json.tmp"
     tmp_meta.write_text(
         json.dumps(
-            {"pass_index": pass_index, "shape": list(shape), "dtype": dtype}, indent=2
+            {"pass_index": pass_index, "shape": list(shape), "dtype": dtype, "key": key},
+            indent=2,
         ),
         encoding="utf-8",
     )
@@ -280,8 +296,9 @@ def save_pass_complete(
 
 
 def load_pass_complete(
-    job_dir: Path | str, pass_index: int
+    job_dir: Path | str, pass_index: int, key: str | None = None
 ) -> np.ndarray | None:
+    """Finished pass output, or None. With ``key``, one made from other settings is refused."""
     jd = Path(job_dir)
     meta_path = pass_complete_meta_path(jd, pass_index)
     if not meta_path.is_file():
@@ -290,6 +307,8 @@ def load_pass_complete(
         raw = json.loads(meta_path.read_text(encoding="utf-8"))
         shape = tuple(int(x) for x in raw["shape"])
         dtype = str(raw.get("dtype") or "uint8")
+        if key is not None and raw.get("key") != key:
+            return None
     except (KeyError, TypeError, ValueError, json.JSONDecodeError):
         return None
     if dtype not in ("uint8", "float32"):
@@ -301,9 +320,9 @@ def load_pass_complete(
     return np.memmap(mmap_path, dtype=dtype, mode="r", shape=shape)
 
 
-def first_incomplete_pass(job_dir: Path | str, passes: int) -> int:
+def first_incomplete_pass(job_dir: Path | str, passes: int, key: str | None = None) -> int:
     """Return 0-based index of the first pass without a complete output."""
     for p in range(1, passes + 1):
-        if load_pass_complete(job_dir, p) is None:
+        if load_pass_complete(job_dir, p, key) is None:
             return p - 1
     return passes

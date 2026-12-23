@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
 from .config import UpscaleConfig
 from .pipeline import DEFAULT_DISK_INTERMEDIATE_THRESHOLD
-from .schema import FilterSettings, JobSettings, NamePattern, VectorizeSettings
+from .schema import JobSettings
 
 
 def _as_job_settings(settings: JobSettings | dict | None) -> JobSettings:
@@ -41,69 +42,37 @@ def resolve_job(
     API callers should pass ``allow_client_weights_dir=False``.
     """
     js = _as_job_settings(settings)
-    device = js.device
-    use_cpu = bool(cpu) if cpu is not None else device == "cpu"
-    weights: Path | None = None
-    if allow_client_weights_dir and js.weights_dir:
-        weights = Path(js.weights_dir)
+    # Fields with the same name in both classes are copied; the rest is mapped below.
+    names = {f.name for f in fields(UpscaleConfig)} & set(JobSettings.model_fields)
+    cfg = UpscaleConfig(**{name: getattr(js, name) for name in names})
+    cfg.input = Path(input) if input is not None else None
+    cfg.output = Path(output) if output is not None else None
+    cfg.cpu = bool(cpu) if cpu is not None else js.device == "cpu"
+    cfg.weights_dir = (
+        Path(js.weights_dir) if allow_client_weights_dir and js.weights_dir else None
+    )
+    cfg.crop = js.crop.as_tuple() if js.crop else None
+    if js.print_size and input is not None:
+        from .estimate_job import target_for_print
 
-    disk_thr = (
-        js.disk_intermediate_threshold
-        if js.disk_intermediate_threshold is not None
-        else DEFAULT_DISK_INTERMEDIATE_THRESHOLD
-    )
-    crop_tuple = js.crop.as_tuple() if js.crop else None
-    jd = Path(job_dir) if job_dir is not None else (
-        Path(js.job_dir) if js.job_dir else None
-    )
-
-    cfg = UpscaleConfig(
-        input=Path(input) if input is not None else None,
-        output=Path(output) if output is not None else None,
-        scale=js.scale,
-        target_size=js.target_size,
-        width=js.width,
-        height=js.height,
-        model=js.model,
-        algorithm=js.algorithm,
-        tile=js.tile,
-        overlap=js.overlap,
-        device=device,
-        cpu=use_cpu,
-        half=js.half,
-        weights_dir=weights,
-        tiff_compression=js.tiff_compression,
-        quiet=bool(js.quiet if quiet is None else quiet),
-        fast=js.fast,
-        sr_alpha=js.sr_alpha,
-        disk_intermediate_threshold=disk_thr,
-        crop=crop_tuple,
-        strength=js.strength,
-        denoise=js.denoise,
-        blend_model=js.blend_model,
-        blend=js.blend,
-        format=js.format,
-        quality=js.quality,
-        filters=js.filters if isinstance(js.filters, FilterSettings) else FilterSettings.model_validate(js.filters),
-        vectorize=(
-            js.vectorize
-            if isinstance(js.vectorize, VectorizeSettings)
-            else VectorizeSettings.model_validate(js.vectorize)
-        ),
-        name_pattern=(
-            js.name_pattern
-            if js.name_pattern is None or isinstance(js.name_pattern, NamePattern)
-            else NamePattern.model_validate(js.name_pattern)
-        ),
-        job_dir=jd,
-        resume_from_checkpoint=resume_from_checkpoint,
-        mid_pass_previews=js.mid_pass_previews,
-        cancel_event=cancel_event,
-        pause_event=pause_event,
-        bit_depth=8 if bit_depth is None else bit_depth,
-        export_tiles=export_tiles,
-        batch_size=1 if batch_size is None else int(batch_size),
-    )
+        crop = (js.crop.w, js.crop.h) if js.crop else None
+        cfg.target_size = target_for_print(input, js.print_size, js.print_dpi, crop)
+        cfg.output_dpi = js.print_dpi
+    if js.disk_intermediate_threshold is None:
+        cfg.disk_intermediate_threshold = DEFAULT_DISK_INTERMEDIATE_THRESHOLD
+    folder = job_dir if job_dir is not None else js.job_dir
+    cfg.job_dir = Path(folder) if folder else None
+    if quiet is not None:
+        cfg.quiet = bool(quiet)
+    cfg.resume_from_checkpoint = resume_from_checkpoint
+    cfg.cancel_event = cancel_event
+    cfg.pause_event = pause_event
+    if bit_depth is not None:
+        cfg.bit_depth = bit_depth
+    if export_tiles is not None:
+        cfg.export_tiles = export_tiles
+    if batch_size is not None:
+        cfg.batch_size = int(batch_size)
     for key, val in extras.items():
         if hasattr(cfg, key):
             setattr(cfg, key, val)

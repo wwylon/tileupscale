@@ -47,33 +47,26 @@ def make_infer_fn(descriptor, device, fp16: bool):
         except Exception as exc:  # noqa: BLE001
             warnings.warn(f"torch.compile skipped: {exc}", stacklevel=2)
 
-    # OPT-002: optional pinned staging + stream for H2D overlap.
-    copy_stream = torch.cuda.Stream(device=device) if use_cuda else None
+    def _upload(patches: list):
+        """HWC patches of one shape as an NCHW batch in 0..1 on the device.
 
-    def _forward_nchw(nchw: np.ndarray, *, as_uint8: bool) -> np.ndarray:
+        Bytes are sent as bytes and converted there: a quarter of the transfer, and no
+        float copy on the CPU (measured 2026-12-22, plan/optimization_log.md OPT-006).
+        """
+        from ..infer_util import patches_to_nchw_float
+
+        if patches[0].dtype == np.uint8:
+            stacked = np.stack([p if p.ndim == 3 else p[:, :, None] for p in patches])
+            t = torch.from_numpy(stacked).to(device).permute(0, 3, 1, 2).to(dtype).div_(255)
+        else:
+            nchw = np.ascontiguousarray(patches_to_nchw_float(patches))
+            t = torch.from_numpy(nchw).to(device=device, dtype=dtype)
+        return t.contiguous(memory_format=torch.channels_last)
+
+    def _forward(patches: list, *, as_uint8: bool):
         from ..infer_util import nchw_float_batch_to_hwc, nchw_float_to_hwc
 
-        host = torch.from_numpy(np.ascontiguousarray(nchw))
-        if use_cuda:
-            try:
-                host = host.pin_memory()
-            except Exception:  # noqa: BLE001
-                pass
-        if copy_stream is not None:
-            with torch.cuda.stream(copy_stream):
-                t = host.to(device=device, dtype=dtype, non_blocking=True)
-                try:
-                    t = t.contiguous(memory_format=torch.channels_last)
-                except Exception:  # noqa: BLE001
-                    pass
-            copy_stream.synchronize()
-        else:
-            t = host.to(device=device, dtype=dtype, non_blocking=use_cuda)
-            try:
-                t = t.contiguous(memory_format=torch.channels_last)
-            except Exception:  # noqa: BLE001
-                pass
-
+        t = _upload(patches)
         with torch.inference_mode():
             out = model(t)
             out = out.float().clamp_(0, 1)
@@ -96,31 +89,20 @@ def make_infer_fn(descriptor, device, fp16: bool):
                     else nchw_float_to_hwc(cpu, as_uint8=False)
                 )
 
-        del t, out, host
+        del t, out
         return host_out
 
     def infer(patch: np.ndarray) -> np.ndarray:
-        from ..infer_util import patch_to_nchw_float
-
-        as_uint8 = not np.issubdtype(patch.dtype, np.floating)
-        nchw = patch_to_nchw_float(patch)
-        return _forward_nchw(nchw, as_uint8=as_uint8)
+        return _forward([patch], as_uint8=not np.issubdtype(patch.dtype, np.floating))
 
     def infer_batch(patches: list) -> list:
-        from ..infer_util import patches_to_nchw_float
-
         if not patches:
             return []
-        as_uint8 = not np.issubdtype(patches[0].dtype, np.floating)
         # Unequal spatial sizes → fall back one-by-one.
-        shapes = {p.shape[:2] for p in patches}
-        if len(shapes) != 1:
+        if len({p.shape for p in patches}) != 1:
             return [infer(p) for p in patches]
-        nchw = patches_to_nchw_float(patches)
-        out = _forward_nchw(nchw, as_uint8=as_uint8)
-        if isinstance(out, list):
-            return out
-        return [out]
+        out = _forward(patches, as_uint8=not np.issubdtype(patches[0].dtype, np.floating))
+        return out if isinstance(out, list) else [out]
 
     infer.infer_batch = infer_batch  # type: ignore[attr-defined]
     return infer

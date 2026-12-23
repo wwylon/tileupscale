@@ -45,6 +45,12 @@ def compute_passes(scale: float, model_scale: int = 4) -> int:
     return floor_passes + 1
 
 
+def planned_passes(scale: float, model_scale: int = 4, *, draft: bool = False) -> int:
+    """Passes a job will run. Draft mode stops after one and resizes the rest."""
+    passes = compute_passes(scale, model_scale)
+    return min(passes, 1) if draft else passes
+
+
 def clamp_overlap(overlap: int, tile: int) -> int:
     overlap = max(0, int(overlap))
     if overlap >= tile // 2:

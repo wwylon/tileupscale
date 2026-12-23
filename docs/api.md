@@ -20,6 +20,8 @@ Browser protection: requests whose `Host` is not `localhost`, an IP address or a
 
 **Upload validation:** `/api/jobs`, `/api/compare`, `/api/suggest`, and `/api/decode-preview` all reject vector inputs and unknown suffixes via the same `require_raster_suffix` / `is_vector_input` guards.
 
+**Print size:** send `print_size` (such as `60x90cm`, `8.5x11in`, `200x300mm`) with `print_dpi` (default 300) instead of `scale`. The image is fitted inside the paper, which turns with the image, and the result is tagged with that DPI.
+
 **Pixel budget:** `POST /api/jobs` resolves output size from the uploaded image + settings (scale / target / W×H) and returns **400** if it exceeds ~200 megapixels (same as CLI `job_prep`).
 
 | Method | Path | Description |
@@ -29,6 +31,10 @@ Browser protection: requests whose `Host` is not `localhost`, an IP address or a
 | GET | `/{locale}/{page}.html` | Static UI pages (`index`, `simple`, `library`, `cli`) |
 | GET | `/{page}.html` | Legacy redirect to `/{locale}/{page}.html` |
 | POST | `/api/jobs` | Upload image + JSON `settings`, returns `{id}` |
+| GET | `/api/jobs` | All jobs with files on disk (active first), disk use, free space |
+| DELETE | `/api/jobs/{id}` | Delete a finished job and its files; 409 while it is active |
+| POST | `/api/jobs/{id}/open-folder` | Show the job folder in the file manager; only from the same computer |
+| GET | `/api/jobs/{id}/tiles` | Exported tile pyramid (`export_tiles`) as a ZIP |
 | GET | `/api/jobs/{id}` | Job state / last pct / CLI hint |
 | GET | `/api/jobs/{id}/events` | SSE progress stream |
 | POST | `/api/jobs/{id}/cancel` | Cooperative cancel |
@@ -39,7 +45,7 @@ Browser protection: requests whose `Host` is not `localhost`, an IP address or a
 | GET | `/api/jobs/{id}/result` | Output file |
 | GET | `/api/jobs/{id}/preview` | Input thumbnail |
 | GET | `/api/jobs/{id}/display` | Result preview ≤4096 edge |
-| GET | `/api/jobs/{id}/quality` | `mode=seam` or `mode=diff` (Lanczos baseline; optional `quality_diff.png`) |
+| GET | `/api/jobs/{id}/quality` | Difference from a Lanczos resize of the input; writes `quality_diff.png` |
 | GET | `/api/jobs/{id}/passes/{n}` | Mid-pass preview |
 | POST | `/api/estimate` | Time / VRAM fit estimate |
 | POST | `/api/preflight` | Structured resource / sizing check before queue (`ok`, `checks`, target size) |
@@ -69,7 +75,9 @@ Browser protection: requests whose `Host` is not `localhost`, an IP address or a
 
 Job `settings` follow `JobSettings`. `name_pattern` defaults to `null` so the server writes `result{ext}` unless a pattern is set.
 
-Limits (env override): `UPSCALE_MAX_UPLOAD_BYTES`, `UPSCALE_MAX_QUEUE`, `UPSCALE_MAX_JOBS`, `UPSCALE_JOB_TTL_S`.
+Limits (env override): `UPSCALE_MAX_UPLOAD_BYTES`, `UPSCALE_MAX_QUEUE`, `UPSCALE_MAX_JOBS` (1000), `UPSCALE_JOB_TTL_S` (6 h after a job finishes), `UPSCALE_CHECKPOINT_TTL_S` (7 days for jobs that can still be resumed), `UPSCALE_MIN_FREE_BYTES` (new jobs get 507 below 1 GB free). A comparison takes at most 16 variants at up to 16x, 4 at a time.
+
+`UPSCALE_HIDE_PATHS=1` returns file names instead of full paths, for public hosts. `UPSCALE_MODEL_CACHE=0` loads the model again for every image instead of keeping the last one in memory.
 
 ## MCP (stdio)
 

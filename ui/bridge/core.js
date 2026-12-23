@@ -1,8 +1,8 @@
-/** Upscale bridge — core. Attaches to window.__UpscaleBridge. */
-
+/** Upscale bridge: shared helpers, server error texts, JobSettings mapping. Shares window.__UpscaleBridge (B) with the other parts. */
 (function (B) {
-B.API = B.API || "";
-  const API = B.API;
+  B.API = B.API != null ? B.API : "";
+  // Methods the page calls as window.UpscaleBackend.*; every part adds its own.
+  window.UpscaleBackend = B.actions = B.actions || {};
 
   /** Design sliders are often 0–100; API expects 0–1. */
   function _unit(v, fallback) {
@@ -12,90 +12,73 @@ B.API = B.API || "";
     return n > 1 ? n / 100 : n;
   }
 
-  async function postJob(file, settings) {
-    const fd = new FormData();
-    fd.append("file", file, file.name || "image.png");
-    fd.append("settings", JSON.stringify(settings));
-    const res = await fetch(API + "/api/jobs", { method: "POST", body: fd });
-    if (!res.ok) throw new Error(await res.text());
-    return res.json();
-  }
+  // Server error details (upscale/api, listed by `llm-localize server-copy`) -> catalogue keys.
+  // Unknown text is shown as the server sent it.
+  const SERVER_TEXT = {
+    "No completed results to zip": () => i18n.t("server.compare.nothing_to_zip"),
+    "Select at least one model, classical algorithm, or filter": () => i18n.t("server.compare.pick_one"),
+    "Compare run not found": () => i18n.t("server.compare.run_missing"),
+    "Compare result not found": () => i18n.t("server.compare.result_missing"),
+    "Specify both width and height, or neither.": () => i18n.t("server.job.size_pair"),
+    "Output dimensions exceed the pixel budget.": () => i18n.t("server.job.too_many_pixels"),
+    "Scale exceeds the allowed maximum (64).": () => i18n.t("server.job.scale_max"),
+    "Vector images are not supported. Rasterize to PNG, TIFF, or another supported bitmap format first.": () => i18n.t("server.job.vector"),
+    "Could not read uploaded image": () => i18n.t("server.job.unreadable_upload"),
+    "Job not found": () => i18n.t("server.job.missing"),
+    "No strip checkpoint to resume": () => i18n.t("server.job.no_checkpoint"),
+    "Input file missing for this job": () => i18n.t("server.job.input_missing"),
+    "Input image is corrupt or unreadable; checkpoint cleared. Start a new upscale instead.": () => i18n.t("server.job.input_corrupt"),
+    "Job is already active": () => i18n.t("server.job.already_active"),
+    "job_ids required": () => i18n.t("server.compare.job_ids_required"),
+    "too many jobs": () => i18n.t("server.compare.too_many_jobs"),
+    "resuming from checkpoint": () => i18n.t("server.job.resuming"),
+    "Result not ready": () => i18n.t("server.job.result_not_ready"),
+    "Input not found": () => i18n.t("server.job.input_not_found"),
+    "Preview not found": () => i18n.t("server.job.preview_missing"),
+    "Display preview not ready": () => i18n.t("server.job.preview_not_ready"),
+    "Pass preview not found": () => i18n.t("server.job.pass_preview_missing"),
+    "Cancel the job before deleting it.": () => i18n.t("server.job.cancel_first"),
+    "Some files are still in use. Try again in a moment.": () => i18n.t("server.job.files_in_use"),
+    "Could not open the folder.": () => i18n.t("server.job.folder_failed"),
+    "Folders open only on the computer that runs tileupscale.": () => i18n.t("server.job.folder_local_only"),
+    "This job has no tiles.": () => i18n.t("server.job.no_tiles"),
+  };
 
-  /**
-   * onError(forced) should return true to tear the stream down and settle.
-   * Return false on a transient error so EventSource can reconnect.
-   * closeEs() calls onError(true) so a waiting runOne/compare promise cannot hang.
-   */
-  function listenEvents(jobId, onEvent, onError) {
-    const es = new EventSource(API + "/api/jobs/" + jobId + "/events");
-    es._onError = typeof onError === "function" ? onError : null;
-    es.onmessage = (ev) => {
-      try {
-        onEvent(JSON.parse(ev.data));
-      } catch (_) {}
-    };
-    es.onerror = () => {
-      if (typeof es._onError !== "function") return;
-      let settle = false;
-      try {
-        settle = es._onError(false) === true;
-      } catch (_) {
-        settle = true;
-      }
-      if (!settle) return;
-      es._onError = null;
-      try {
-        es.close();
-      } catch (_) {}
-    };
-    return es;
-  }
+  const SERVER_PATTERNS = [
+    [/^Output \S+ exceeds the [\d,]+ pixel budget\.$/, () => i18n.t("server.job.too_many_pixels")],
+    [/^Invalid compare body: (.+)$/s, (m) => i18n.t("server.compare.bad_body", { reason: m[1] })],
+    [/^Invalid settings JSON: (.+)$/s, (m) => i18n.t("server.job.bad_settings", { reason: m[1] })],
+    [/^Upload exceeds limit of (\d+) bytes$/, (m) => i18n.t("server.upload.too_big", { bytes: m[1] })],
+    [/^Job queue full \(max (\d+)\)$/, (m) => i18n.t("server.job.queue_full", { max: m[1] })],
+    [/^Cannot pause job in state (\w+)$/, (m) => i18n.t("server.job.cannot_pause", { state: m[1] })],
+    [/^Cannot resume job in state (\w+)$/, (m) => i18n.t("server.job.cannot_resume", { state: m[1] })],
+    [/^Cannot resume-checkpoint from state (\w+)$/, (m) => i18n.t("server.job.cannot_resume_checkpoint", { state: m[1] })],
+    [/^Refusing to shadow built-in model (.+)$/, (m) => i18n.t("server.model.shadows_builtin", { name: m[1] })],
+    [/^Unsupported weights extension: (.+)$/, (m) => i18n.t("server.model.bad_extension", { ext: m[1] })],
+    [/^Unknown model: (.+)$/, (m) => i18n.t("server.model.unknown", { name: m[1] })],
+  ];
 
-  function closeEs(es) {
-    if (!es) return;
-    const hook = es._onError;
-    es._onError = null;
+  async function serverError(res) {
+    let text = await res.text();
     try {
-      es.close();
-    } catch (_) {}
-    if (typeof hook === "function") {
-      try {
-        hook(true);
-      } catch (_) {}
+      const j = JSON.parse(text);
+      if (j && typeof j.detail === "string") text = j.detail;
+    } catch (_) { /* plain text body */ }
+    if (Object.hasOwn(SERVER_TEXT, text)) return new Error(SERVER_TEXT[text]());
+    for (const [rx, fmt] of SERVER_PATTERNS) {
+      const m = rx.exec(text);
+      if (m) return new Error(fmt(m));
     }
+    return new Error(text || String(res.status));
   }
 
-  function trackEs(comp, es) {
-    if (!comp) return es;
-    if (!comp._extraEs) comp._extraEs = [];
-    comp._extraEs.push(es);
-    return es;
+  function isCancelledError(e) {
+    return !!(e && (e.cancelled || /cancel/i.test(String(e.message || e))));
   }
 
-  function closeExtraEs(comp) {
-    if (!comp) return;
-    const extras = comp._extraEs || [];
-    comp._extraEs = [];
-    for (const es of extras) closeEs(es);
-  }
-
-  function closeAllEs(comp) {
-    if (!comp) return;
-    if (comp._jobEs) {
-      const es = comp._jobEs;
-      comp._jobEs = null;
-      closeEs(es);
-    }
-    closeExtraEs(comp);
-  }
-
-  /** True when this listener must not write results (cleared, replaced, or cancelled). */
-  function runResultStale(comp, id, gen) {
-    if (!comp) return true;
-    if (gen != null && comp._runGen !== gen) return true;
-    if (comp._jobId !== id) return true;
-    if (comp._cancelGen === gen) return true;
-    return false;
+  function fmtDims(w, h) {
+    if (!w) return "—";
+    return Number(w).toLocaleString("en") + "×" + Number(h).toLocaleString("en");
   }
 
   function revokeUrl(u) {
@@ -120,7 +103,10 @@ B.API = B.API || "";
     const filt = s.filt || {};
     const f = (key) => (filt[key] && filt[key].on ? (filt[key].v || 0) / 100 : 0);
     const settings = {
-      scale: s.mode === "scale" ? k : null,
+      // A test crop must be enlarged like the whole image, not to the whole paper.
+      scale: s.mode === "scale" || (s.mode === "print" && s.test) ? k : null,
+      print_size: s.mode === "print" && !s.test ? +s.pw + "x" + +s.ph + (s.punit || "cm") : null,
+      print_dpi: +s.dpi || 300,
       target_size: s.mode === "target" ? +s.target || null : null,
       width: s.mode === "dims" ? +s.dw || null : null,
       height: s.mode === "dims" ? +s.dh || null : null,
@@ -130,7 +116,8 @@ B.API = B.API || "";
       tiff_compression: s.tiff || "lzw",
       // Advanced UI no longer exposes strength/blend; keep neutral defaults.
       strength: 1,
-      denoise: _unit(s.denoise, 0.5),
+      // Only the general models have a denoise twin; 0.5 is the untouched slider.
+      denoise: /^realesr-general/.test(s.model || "") && +s.denoise !== 0.5 ? _unit(s.denoise, null) : null,
       blend_model: null,
       blend: 0.5,
       device: s.device || "auto",
@@ -150,6 +137,10 @@ B.API = B.API || "";
       mid_pass_previews: true,
       fast: !!s.fast,
       sr_alpha: !!s.srAlpha,
+      bit_depth: s.deep ? 16 : 8,
+      draft: !!s.draft,
+      keep_metadata: !!s.keepMeta,
+      export_tiles: s.tilesOut && !s.test ? s.tilesOut : null,
     };
     if (s.namePattern) {
       settings.name_pattern = {
@@ -215,174 +206,13 @@ B.API = B.API || "";
     return settings;
   }
 
-  function applyModelStatus(models) {
-    const list = Array.isArray(models) ? models : [];
-    window.__UPSCALE_MODELS__ = list;
-    const installed = list.filter((m) => m.status === "installed").map((m) => m.name);
-    const failed = {};
-    list
-      .filter((m) => m.status === "failed")
-      .forEach((m) => {
-        failed[m.name] = i18n.t("models.failed_to_load");
-      });
-    window.__UPSCALE_DOWNLOADED__ = installed;
-    window.__UPSCALE_MODEL_ERR__ = failed;
-
-    // Patch any live DCLogic instance that tracks DOWNLOADED / ERR / models table
-    const roots = document.querySelectorAll("x-dc");
-    roots.forEach((el) => {
-      const inst = el._dc || el.__dc || el._component || el.component;
-      if (!inst) return;
-      if (Array.isArray(inst.DOWNLOADED)) {
-        inst.DOWNLOADED = installed.slice();
-        inst.ERR = Object.assign({}, failed);
-        if (typeof inst.forceUpdate === "function") inst.forceUpdate();
-        else if (typeof inst.setState === "function") inst.setState({});
-      }
-      if (Array.isArray(inst.state && inst.state.models) && inst.state.models[0] && Array.isArray(inst.state.models[0])) {
-        const byName = Object.fromEntries(list.map((m) => [m.name, m]));
-        const next = inst.state.models.map((row) => {
-          const info = byName[row[0]];
-          if (!info) return row;
-          const st =
-            info.status === "installed" ? "ok" : info.status === "failed" ? "err" : "dl";
-          const copy = row.slice();
-          copy[6] = st;
-          if (info.size_bytes) copy[4] = Math.max(1, Math.round(info.size_bytes / 1e6));
-          return copy;
-        });
-        // Append API-only models not in the design table
-        list.forEach((m) => {
-          if (!next.some((r) => r[0] === m.name)) {
-            next.push([
-              m.name,
-              m.description || "",
-              m.tags && m.tags[0] ? m.tags[0] : i18n.t("models.kind.custom"),
-              m.scale || 4,
-              m.size_bytes ? Math.max(1, Math.round(m.size_bytes / 1e6)) : 0,
-              m.source === "built-in" ? i18n.t("models.source.builtin") : i18n.t("models.source.external"),
-              m.status === "installed" ? "ok" : m.status === "failed" ? "err" : "dl",
-            ]);
-          }
-        });
-        inst.setState({ models: next });
-      }
-    });
-  }
-
-  async function hydrateSystem(comp) {
-    try {
-      const s = (comp && comp.state) || {};
-      const qs = new URLSearchParams();
-      if (s.model && s.model !== "__custom") qs.set("model", s.model);
-      if (s.tile && s.tile !== "auto") qs.set("tile", String(s.tile));
-      if (s.half) qs.set("half", "true");
-      if (s.device && s.device !== "auto") qs.set("device", s.device);
-      const sysUrl = API + "/api/system" + (qs.toString() ? "?" + qs.toString() : "");
-      const sys = await (await fetch(sysUrl)).json();
-      const models = await (await fetch(API + "/api/models")).json();
-      window.__UPSCALE_SYS__ = sys;
-      try {
-        localStorage.setItem(
-          "upscale.sys",
-          JSON.stringify({ at: Date.now(), sys })
-        );
-      } catch (_) {}
-      applyModelStatus(models);
-      let algorithms = null;
-      try {
-        const al = await (await fetch(API + "/api/algorithms")).json();
-        if (al.items && al.items.length) {
-          algorithms = al.items.map((it) => ({
-            name: it.name,
-            label: it.label || it.name.replace(/_/g, " "),
-            group: it.group || "plugin",
-            description: it.description || "",
-          }));
-        } else {
-          algorithms = (al.algorithms || []).map((n) => ({
-            name: n,
-            label: n.replace(/_/g, " "),
-            group: "builtin",
-            description: "",
-          }));
-        }
-      } catch (_) {}
-      let presets = null;
-      try {
-        presets = await (await fetch(API + "/api/presets")).json();
-      } catch (_) {}
-      const label =
-        (sys.gpu_name || sys.device || "CPU") +
-        (sys.vram_free_mb != null ? " · " + i18n.t("sys.vram_free", { mb: Math.round(sys.vram_free_mb) }) : "");
-      const patch = { deviceLabel: label };
-      if (algorithms && algorithms.length) patch.apiAlgorithms = algorithms;
-      if (presets) patch.apiPresets = presets;
-      if (sys.backend) patch.backend = sys.backend;
-      if (sys.backend === "onnx") {
-        const missing = (models || []).filter(
-          (m) => m.status === "not_downloaded" && /span|RealESRGAN_x4plus$/.test(m.name)
-        );
-        if (missing.length) {
-          patch.onnxHint =
-            i18n.t("sys.onnx_missing", { dir: sys.models_dir || "models/" });
-        }
-      }
-      const roots = document.querySelectorAll("x-dc");
-      roots.forEach((el) => {
-        const inst = el._dc || el.__dc || el._component || el.component;
-        if (inst && typeof inst.setState === "function") {
-          inst.setState(patch);
-          if (typeof inst.forceUpdate === "function") inst.forceUpdate();
-        }
-      });
-      if (comp && typeof comp.setState === "function") {
-        comp.setState(patch);
-      }
-    } catch (e) {
-      console.warn("system hydrate failed", e);
-    }
-  }
-
-  async function addModel(body) {
-    const res = await fetch(API + "/api/models", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) throw new Error(await res.text());
-    const out = await res.json();
-    await hydrateSystem(null);
-    return out;
-  }
-
-  async function uploadModel(file, { name, scale, description } = {}) {
-    const fd = new FormData();
-    fd.append("file", file, file.name || "model.pth");
-    if (name) fd.append("name", name);
-    if (scale != null) fd.append("scale", String(scale));
-    if (description) fd.append("description", description);
-    const res = await fetch(API + "/api/models/upload", { method: "POST", body: fd });
-    if (!res.ok) throw new Error(await res.text());
-    const out = await res.json();
-    await hydrateSystem(null);
-    return out;
-  }
-
-  B._unit = typeof _unit === "function" ? _unit : B._unit;
-  B.postJob = typeof postJob === "function" ? postJob : B.postJob;
-  B.listenEvents = typeof listenEvents === "function" ? listenEvents : B.listenEvents;
-  B.trackEs = typeof trackEs === "function" ? trackEs : B.trackEs;
-  B.closeAllEs = typeof closeAllEs === "function" ? closeAllEs : B.closeAllEs;
-  B.hydrateSystem = typeof hydrateSystem === "function" ? hydrateSystem : B.hydrateSystem;
-  B.addModel = typeof addModel === "function" ? addModel : B.addModel;
-  B.uploadModel = typeof uploadModel === "function" ? uploadModel : B.uploadModel;
-  B.downloadModel = typeof downloadModel === "function" ? downloadModel : B.downloadModel;
-  B.applyModelStatus = typeof applyModelStatus === "function" ? applyModelStatus : B.applyModelStatus;
-  B.revokeStateBlobs = typeof revokeStateBlobs === "function" ? revokeStateBlobs : B.revokeStateBlobs;
-  B.isCancelledError = typeof isCancelledError === "function" ? isCancelledError : B.isCancelledError;
-  // Single owner for JobSettings mapping (backend-bridge must not redefine these).
-  B.settingsFromAdvanced = settingsFromAdvanced;
-  B.settingsFromSimple = settingsFromSimple;
-
+  Object.assign(B, {
+    serverError,
+    isCancelledError,
+    fmtDims,
+    revokeUrl,
+    revokeStateBlobs,
+    settingsFromAdvanced,
+    settingsFromSimple,
+  });
 })(window.__UpscaleBridge = window.__UpscaleBridge || {});

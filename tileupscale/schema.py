@@ -126,6 +126,10 @@ class JobSettings(BaseModel):
     target_size: int | None = None
     width: int | None = None
     height: int | None = None
+    # Paper size such as 60x90cm instead of a scale: the image is fitted inside it at
+    # print_dpi, keeping its shape, and the result file is tagged with that DPI.
+    print_size: str | None = None
+    print_dpi: int = Field(300, ge=1, le=2400)
     model: str = "RealESRGAN_x4plus"
     # When set, neural model is skipped (classical / plugin resize).
     # Built-ins or registered plugin names (validated at execute time).
@@ -147,7 +151,8 @@ class JobSettings(BaseModel):
         if isinstance(v, int) and not (32 <= v <= 2048):
             raise ValueError("tile must be between 32 and 2048")
         return v
-    device: Literal["auto", "cuda", "cpu", "mps"] = "auto"
+    # auto, cpu, mps, cuda, or one GPU by number: cuda:1
+    device: str = Field("auto", pattern=r"^(auto|cpu|mps|cuda(:\d{1,2})?)$")
     half: bool = False
     format: Literal[
         "auto",
@@ -166,7 +171,7 @@ class JobSettings(BaseModel):
     tiff_compression: Literal["lzw", "jpeg", "none", "deflate", "zstd"] = "lzw"
     crop: CropRect | None = None
     strength: float = Field(1.0, ge=0.0, le=1.0)
-    denoise: float = Field(0.5, ge=0.0, le=1.0)
+    denoise: float | None = Field(None, ge=0.0, le=1.0)  # None = off
     blend_model: str | None = None
     blend: float = Field(0.5, ge=0.0, le=1.0)
     filters: FilterSettings = Field(default_factory=lambda: FilterSettings())
@@ -180,11 +185,27 @@ class JobSettings(BaseModel):
     weights_dir: str | None = None
     job_dir: str | None = None
     mid_pass_previews: bool = True
+    # 8, 16 (writes TIFF) or "auto" = 16 for 16-bit sources
+    bit_depth: Literal[8, 16, "auto"] = 8
+    # Also write a tile pyramid next to the result
+    export_tiles: Literal["dzi", "xyz"] | None = None
+    # Tiles per model call (needs more VRAM)
+    batch_size: int = Field(1, ge=1, le=16)
+    # One model pass, then Lanczos: much faster above the model's own scale, less detail
+    draft: bool = False
+    # Copy EXIF and the source file's date to the result
+    keep_metadata: bool = False
 
     @model_validator(mode="after")
     def _scale_xor_target(self) -> JobSettings:
         if self.scale is not None and self.target_size is not None:
             raise ValueError("Specify scale or target_size, not both")
+        if self.print_size is not None:
+            from .estimates import parse_print_size
+
+            if any(v is not None for v in (self.scale, self.target_size, self.width, self.height)):
+                raise ValueError("Specify print_size or another size, not both")
+            parse_print_size(self.print_size, self.print_dpi)
         return self
 
     def to_recipe_dict(self) -> dict[str, Any]:

@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 from tqdm import tqdm
+
+from .memmap_util import close_memmap
 
 # LRU cache: (h, w, overlap, feather flags...) -> mask
 _MASK_CACHE: OrderedDict[tuple, np.ndarray] = OrderedDict()
@@ -86,8 +92,166 @@ class JobCancelled(Exception):
     """Raised when cancel_event is set between tiles."""
 
 
+def check_cancel(cancel_event: Any, pause_event: Any = None) -> None:
+    """Raise ``JobCancelled`` when asked to stop; wait here while paused."""
+    if cancel_event is not None and cancel_event.is_set():
+        raise JobCancelled("cancelled")
+    while pause_event is not None and pause_event.is_set():
+        if cancel_event is not None and cancel_event.is_set():
+            raise JobCancelled("cancelled")
+        time.sleep(0.05)
+
+
 # Host RAM threshold: use memmap for the output buffer above this many bytes.
 DEFAULT_MEMMAP_BYTES = 512 * 1024 * 1024  # 512 MiB
+
+
+class _StripBlender:
+    """Weighted sum of the tiles in one band, carrying unfinished rows to the next band."""
+
+    def __init__(self, width: int, channels: int, rows: int, *, float_out: bool) -> None:
+        self._float_out = float_out
+        self._allocate(rows, width, channels)
+        self.carry: tuple[np.ndarray, np.ndarray] | None = None
+
+    def _allocate(self, rows: int, width: int, channels: int) -> None:
+        self._ring = np.zeros((rows, width, channels), dtype=np.float32)
+        self._ring_weight = np.zeros((rows, width, 1), dtype=np.float32)
+
+    def begin(self, top: int, bottom: int) -> None:
+        rows = bottom - top
+        if rows > self._ring.shape[0]:
+            self._allocate(rows, self._ring.shape[1], self._ring.shape[2])
+        self._top = top
+        self._canvas = self._ring[:rows]
+        self._weight = self._ring_weight[:rows]
+        self._canvas.fill(0)
+        self._weight.fill(0)
+        if self.carry is not None:
+            canvas, weight = self.carry
+            self._canvas[: canvas.shape[0]] = canvas
+            self._weight[: canvas.shape[0]] = weight
+            self.carry = None
+
+    def add(self, tile: np.ndarray, mask: np.ndarray, y: int, x: int) -> None:
+        part = tile.astype(np.float32)
+        tile_is_float = np.issubdtype(tile.dtype, np.floating)
+        if self._float_out and not tile_is_float:
+            part = part / 255.0
+        elif not self._float_out and tile_is_float:
+            part = part * 255.0
+        part *= mask  # our own copy: no second full-tile temporary
+        h, w = part.shape[:2]
+        y -= self._top
+        self._canvas[y : y + h, x : x + w] += part
+        self._weight[y : y + h, x : x + w] += mask
+
+    def finish(self, end: int) -> np.ndarray:
+        """Return the finished rows up to ``end``; keep the rest for the next band."""
+        n = end - self._top
+        done = self._canvas[:n]
+        np.divide(done, np.maximum(self._weight[:n], 1e-8), out=done)
+        if self._float_out:
+            finished = np.clip(done, 0.0, 1.0)
+        else:
+            # Round (not truncate), as the Torch tile path does.
+            finished = np.clip(np.rint(done, out=done), 0, 255, out=done).astype(np.uint8)
+        if n < self._canvas.shape[0]:
+            self.carry = self._canvas[n:].copy(), self._weight[n:].copy()
+        return finished
+
+
+@dataclass
+class _StripState:
+    """Where a pass starts: from the top, or from a checkpoint."""
+
+    flush_row: int = 0
+    carry: tuple[np.ndarray, np.ndarray] | None = None
+    result_path: Path | None = None
+
+
+def _load_state(job_dir: Path, plan: Any, out_bytes: int, result_path: Path) -> _StripState:
+    """State from a usable checkpoint, else a fresh start."""
+    from .checkpoint import load_strip_checkpoint
+
+    fresh = _StripState(result_path=result_path)
+    loaded = load_strip_checkpoint(
+        job_dir,
+        expect_tile=plan.tile,
+        expect_overlap=plan.overlap,
+        expect_pass=plan.pass_index,
+        expect_out_h=plan.out_h,
+        expect_out_w=plan.out_w,
+        expect_channels=plan.channels,
+        expect_model_scale=plan.model_scale,
+        expect_config_hash=plan.config_hash,
+    )
+    if loaded is None:
+        return fresh
+    meta, extras = loaded
+    canvas, weight = extras.get("carry_canvas"), extras.get("carry_weight")
+    if meta.flush_row <= 0:
+        return fresh
+    if canvas is not None and (
+        canvas.ndim != 3 or canvas.shape[0] < 1 or canvas.shape[1:] != (plan.out_w, plan.channels)
+    ):
+        return fresh
+    stored = Path(extras["result_mmap"]) if extras.get("result_mmap") else result_path
+    if not stored.is_file():
+        stored = result_path  # the job folder may have been moved
+    if not stored.is_file() or stored.stat().st_size < out_bytes:
+        return fresh
+    carry = (canvas, weight) if canvas is not None and weight is not None else None
+    return _StripState(flush_row=meta.flush_row, carry=carry, result_path=stored)
+
+
+class _CheckpointWriter:
+    """Saves progress at the first/last band, every second band, on pause, or when due."""
+
+    def __init__(self, job_dir: Path, plan: Any, result_path: Path | None, flush_row: int) -> None:
+        self._dir, self._plan, self._result_path = job_dir, plan, result_path
+        self._mark(flush_row)
+
+    def _mark(self, flush_row: int) -> None:
+        self._time, self._row = time.monotonic(), flush_row
+
+    def after_band(
+        self, index: int, count: int, flush_row: int, carry: Any, paused: bool
+    ) -> None:
+        plan = self._plan
+        flushed = max(0, flush_row - self._row) * plan.out_w * plan.channels
+        if not (
+            index in (0, count - 1)
+            or (index + 1) % 2 == 0
+            or time.monotonic() - self._time >= 30.0
+            or flushed >= 64 * 1024 * 1024
+            or paused
+        ):
+            return
+        from dataclasses import replace
+
+        from .checkpoint import save_strip_checkpoint
+
+        canvas, weight = carry if carry is not None else (None, None)
+        save_strip_checkpoint(
+            self._dir,
+            replace(plan, flush_row=flush_row),
+            result_mmap_path=self._result_path,
+            carry_canvas=canvas,
+            carry_weight=weight,
+            carry_top=flush_row,
+        )
+        self._mark(flush_row)
+
+
+def _infer_tiles(
+    patches: list[np.ndarray],
+    infer_fn: Callable[[np.ndarray], np.ndarray],
+) -> list[np.ndarray]:
+    batch = getattr(infer_fn, "infer_batch", None)
+    if len(patches) > 1 and batch is not None:
+        return batch(patches)
+    return [infer_fn(p) for p in patches]
 
 
 def tiled_upscale(
@@ -110,6 +274,8 @@ def tiled_upscale(
     model_key: str = "",
     input_key: str = "",
     batch_size: int = 1,
+    sink: Callable[[np.ndarray], None] | None = None,
+    skip_tile: Callable[[int, int, int, int], bool] | None = None,
 ) -> np.ndarray:
     """
     Upscale `img` (uint8 HxWxC) using `infer_fn` in overlapping tiles.
@@ -119,341 +285,159 @@ def tiled_upscale(
     rather than a full-frame float canvas. Unflushed overlap is carried to the
     next band.
 
-    When ``job_dir`` is set, strip flush progress is checkpointed so a later
-    call with ``resume=True`` can continue. Huge outputs allocate a memmap
-    under ``job_dir`` when above ``memmap_threshold`` bytes.
+    When ``job_dir`` is set, the result is file-backed there and strip progress is
+    checkpointed, so a later call with ``resume=True`` can continue.
+
+    With ``sink``, finished rows go to it in order and nothing is returned (an empty
+    array). ``skip_tile(y0, y1, x0, x1)`` marks tiles that need no model run, such as
+    fully transparent ones; their pixels are simply repeated.
     """
+    from .checkpoint import StripCheckpoint, clear_strip_checkpoint, compute_strip_config_hash
+
     H, W, C = img.shape
-    out_H = H * model_scale
-    out_W = W * model_scale
+    out_H, out_W = H * model_scale, W * model_scale
     out_overlap = overlap * model_scale
-    float_pipeline = np.issubdtype(img.dtype, np.floating)
-    out_dtype = np.float32 if float_pipeline else np.uint8
-    bytes_per = 4 if float_pipeline else 1
-    out_bytes = out_H * out_W * C * bytes_per
+    float_out = np.issubdtype(img.dtype, np.floating)
+    out_dtype = np.float32 if float_out else np.uint8
+    out_bytes = out_H * out_W * C * np.dtype(out_dtype).itemsize
 
     y_starts = _tile_starts(H, tile, overlap)
     x_starts = _tile_starts(W, tile, overlap)
     total_tiles = len(y_starts) * len(x_starts)
+    # Rows are final once no later band touches them.
+    band_ends = [y * model_scale for y in y_starts[1:]] + [out_H]
 
-    from pathlib import Path as _Path
-
-    from .checkpoint import compute_strip_config_hash
-
-    cfg_hash = compute_strip_config_hash(
-        tile=tile,
-        overlap=overlap,
+    plan = StripCheckpoint(
         pass_index=pass_index,
-        model_scale=model_scale,
+        flush_row=0,
         out_h=out_H,
         out_w=out_W,
         channels=C,
-        fp16=fp16,
-        model_key=model_key,
-        input_key=input_key,
+        model_scale=model_scale,
+        tile=tile,
+        overlap=overlap,
+        config_hash=compute_strip_config_hash(
+            tile=tile,
+            overlap=overlap,
+            pass_index=pass_index,
+            model_scale=model_scale,
+            out_h=out_H,
+            out_w=out_W,
+            channels=C,
+            fp16=fp16,
+            model_key=model_key,
+            input_key=input_key,
+        ),
     )
 
-    jd = _Path(job_dir) if job_dir is not None else None
-    if jd is not None:
+    state = _StripState()
+    checkpoints: _CheckpointWriter | None = None
+    result: np.ndarray | None = None
+    if job_dir is not None:
+        # Always file-backed here, so a resumed run can reopen the finished rows.
+        jd = Path(job_dir)
         jd.mkdir(parents=True, exist_ok=True)
-
-    # When job_dir is set, always file-back the result so strip resume can
-    # reopen flushed pixels (r+). Threshold only controls end materialization.
-    mmap_name = (
-        f"pass_{pass_index}_out.float32.mmap"
-        if float_pipeline
-        else f"pass_{pass_index}_out.uint8.mmap"
-    )
-    mmap_path = (jd / mmap_name) if jd is not None else None
-    use_mmap = mmap_path is not None
-
-    flush_row = 0
-    carry_top = 0
-    carry_canvas: np.ndarray | None = None
-    carry_weight: np.ndarray | None = None
-    start_yi = 0
-    resume_ok = False
-
-    if resume and jd is not None:
-        from .checkpoint import load_strip_checkpoint
-
-        loaded = load_strip_checkpoint(
-            jd,
-            expect_tile=tile,
-            expect_overlap=overlap,
-            expect_pass=pass_index,
-            expect_out_h=out_H,
-            expect_out_w=out_W,
-            expect_channels=C,
-            expect_model_scale=model_scale,
-            expect_config_hash=cfg_hash,
+        path = jd / f"pass_{pass_index}_out.{np.dtype(out_dtype).name}.mmap"
+        state = (
+            _load_state(jd, plan, out_bytes, path) if resume else _StripState(result_path=path)
         )
-        if loaded is not None:
-            meta, extras = loaded
-            flush_row = meta.flush_row
-            cc = extras.get("carry_canvas")
-            cw = extras.get("carry_weight")
-            if cc is not None and (
-                cc.ndim != 3
-                or cc.shape[0] < 1
-                or cc.shape[1] != out_W
-                or cc.shape[2] != C
-            ):
-                flush_row = 0
-                cc = None
-                cw = None
-            if flush_row > 0:
-                stored = extras.get("result_mmap")
-                reopen = _Path(stored) if stored else mmap_path
-                if (
-                    reopen is not None
-                    and reopen.is_file()
-                    and reopen.stat().st_size >= out_bytes
-                ):
-                    resume_ok = True
-                    mmap_path = reopen
-                    carry_canvas = cc
-                    carry_weight = cw
-                    carry_top = int(extras.get("carry_top") or flush_row)
-                else:
-                    flush_row = 0
-            else:
-                resume_ok = True
-            if resume_ok and flush_row > 0:
-                for yi, _y in enumerate(y_starts):
-                    if yi + 1 < len(y_starts):
-                        fe = y_starts[yi + 1] * model_scale
-                    else:
-                        fe = out_H
-                    if fe <= flush_row:
-                        start_yi = yi + 1
-                    else:
-                        break
-
-    result: np.ndarray
-    if use_mmap and mmap_path is not None:
-        mode = "r+" if resume_ok and mmap_path.is_file() and flush_row > 0 else "w+"
-        if mode == "w+" and mmap_path.is_file():
-            # Truncate stale file before fresh allocate
-            mmap_path.unlink(missing_ok=True)
+        assert state.result_path is not None
+        if state.flush_row == 0:
+            state.result_path.unlink(missing_ok=True)
         result = np.memmap(
-            mmap_path, dtype=out_dtype, mode=mode, shape=(out_H, out_W, C)
+            state.result_path,
+            dtype=out_dtype,
+            mode="r+" if state.flush_row else "w+",
+            shape=(out_H, out_W, C),
         )
-    else:
+        checkpoints = _CheckpointWriter(jd, plan, state.result_path, state.flush_row)
+    elif sink is None:
         result = np.empty((out_H, out_W, C), dtype=out_dtype)
 
-    desc = f"Tiles{' ' + pass_label if pass_label else ''}"
+    flush_row = state.flush_row
+    start_band = sum(1 for end in band_ends if end <= flush_row)
     pbar = tqdm(
-        total=total_tiles, desc=desc, unit="tile", disable=not show_progress, leave=False
+        total=total_tiles,
+        desc=f"Tiles{' ' + pass_label if pass_label else ''}",
+        unit="tile",
+        disable=not show_progress,
+        leave=False,
     )
-    if resume_ok and start_yi > 0:
-        skipped = start_yi * len(x_starts)
-        if skipped:
-            pbar.update(skipped)
+    pbar.update(start_band * len(x_starts))
 
-    import time as _time
+    blender = _StripBlender(
+        out_W, C, tile * model_scale + out_overlap + model_scale, float_out=float_out
+    )
+    blender.carry = state.carry
+    step = max(1, int(batch_size))
 
-    _ckpt_t0 = _time.monotonic()
-    _ckpt_flush0 = flush_row
+    try:
+        for yi in range(start_band, len(y_starts)):
+            y0 = y_starts[yi]
+            y1 = min(y0 + tile, H)
+            blender.begin(
+                flush_row if blender.carry is not None else min(flush_row, y0 * model_scale),
+                y1 * model_scale,
+            )
+            columns = [(xi, x, min(x + tile, W)) for xi, x in enumerate(x_starts)]
+            blank = [c for c in columns if skip_tile is not None and skip_tile(y0, y1, c[1], c[2])]
+            work = [c for c in columns if c not in blank]
+            groups = [work[i : i + step] for i in range(0, len(work), step)] + [[c] for c in blank]
+            for group in groups:
+                check_cancel(cancel_event, pause_event)
+                patches = [img[y0:y1, a:b] for _xi, a, b in group]
+                if group[0] in blank:
+                    ups = [p.repeat(model_scale, axis=0).repeat(model_scale, axis=1) for p in patches]
+                else:
+                    ups = _infer_tiles(patches, infer_fn)
+                for (xi, a, b), up in zip(group, ups, strict=True):
+                    oh, ow = (y1 - y0) * model_scale, (b - a) * model_scale
+                    if up.shape[0] != oh or up.shape[1] != ow:
+                        raise ValueError(
+                            f"infer_fn output shape {up.shape[:2]} != "
+                            f"expected ({oh}, {ow}) for model_scale={model_scale}"
+                        )
+                    mask = make_tile_weight(
+                        oh,
+                        ow,
+                        out_overlap,
+                        feather_top=y0 > 0,
+                        feather_bottom=y1 < H,
+                        feather_left=a > 0,
+                        feather_right=b < W,
+                    )
+                    blender.add(up, mask[:, :, None], y0 * model_scale, a * model_scale)
+                    if on_tile is not None:
+                        on_tile(yi * len(x_starts) + xi, total_tiles)
+                    pbar.update(1)
 
-    # OPT-004: reusable strip ring buffers (grow once to max strip height).
-    max_strip_h = tile * model_scale + out_overlap + model_scale
-    ring_canvas = np.zeros((max_strip_h, out_W, C), dtype=np.float32)
-    ring_weight = np.zeros((max_strip_h, out_W, 1), dtype=np.float32)
-    bs = max(1, int(batch_size))
-    batch_infer = getattr(infer_fn, "infer_batch", None)
-
-    for yi, y in enumerate(y_starts):
-        if yi < start_yi:
-            continue
-        y2 = min(y + tile, H)
-        oy = y * model_scale
-        band_bottom = y2 * model_scale
-
-        strip_top = min(flush_row, oy) if carry_canvas is None else carry_top
-        strip_bottom = band_bottom
-        strip_h = strip_bottom - strip_top
-
-        if strip_h > ring_canvas.shape[0]:
-            ring_canvas = np.zeros((strip_h, out_W, C), dtype=np.float32)
-            ring_weight = np.zeros((strip_h, out_W, 1), dtype=np.float32)
-        canvas = ring_canvas[:strip_h]
-        weight_map = ring_weight[:strip_h]
-        canvas.fill(0)
-        weight_map.fill(0)
-
-        if carry_canvas is not None:
-            ch = carry_canvas.shape[0]
-            canvas[:ch] = carry_canvas
-            weight_map[:ch] = carry_weight
-            carry_canvas = None
-            carry_weight = None
-
-        feather_top = y > 0
-        feather_bottom = y2 < H
-
-        # Collect strip tiles; optionally micro-batch (OPT-001).
-        tile_jobs: list[tuple[int, int, int, int, int]] = []
-        for xi, x in enumerate(x_starts):
-            x2 = min(x + tile, W)
-            tile_jobs.append((xi, x, x2, y, y2))
-
-        def _blend_one(
-            xi: int,
-            x: int,
-            x2: int,
-            yy: int,
-            yy2: int,
-            upscaled: np.ndarray,
-            *,
-            _feather_top: bool = feather_top,
-            _feather_bottom: bool = feather_bottom,
-            _oy: int = oy,
-            _strip_top: int = strip_top,
-            _canvas: np.ndarray = canvas,
-            _weight_map: np.ndarray = weight_map,
-            _yi: int = yi,
-        ) -> None:
-            ph = yy2 - yy
-            pw = x2 - x
-            oh = ph * model_scale
-            ow = pw * model_scale
-            ox = x * model_scale
-            if upscaled.shape[0] != oh or upscaled.shape[1] != ow:
-                raise ValueError(
-                    f"infer_fn output shape {upscaled.shape[:2]} != "
-                    f"expected ({oh}, {ow}) for model_scale={model_scale}"
+            finished = blender.finish(band_ends[yi])
+            if sink is not None:
+                sink(finished)
+            else:
+                assert result is not None
+                result[flush_row : band_ends[yi]] = finished
+                if job_dir is not None:
+                    result.flush()  # type: ignore[attr-defined]
+            flush_row = band_ends[yi]
+            if checkpoints is not None:
+                checkpoints.after_band(
+                    yi,
+                    len(y_starts),
+                    flush_row,
+                    blender.carry,
+                    pause_event is not None and pause_event.is_set(),
                 )
-            mask = make_tile_weight(
-                oh,
-                ow,
-                out_overlap,
-                feather_top=_feather_top,
-                feather_bottom=_feather_bottom,
-                feather_left=x > 0,
-                feather_right=x2 < W,
-            ).reshape(oh, ow, 1)
-            local_y = _oy - _strip_top
-            u = upscaled.astype(np.float32)
-            if float_pipeline and not np.issubdtype(upscaled.dtype, np.floating):
-                u = u / 255.0
-            elif not float_pipeline and np.issubdtype(upscaled.dtype, np.floating):
-                u = u * 255.0
-            u *= mask  # u is our own copy: no second full-tile temporary
-            _canvas[local_y : local_y + oh, ox : ox + ow] += u
-            _weight_map[local_y : local_y + oh, ox : ox + ow] += mask
-            if on_tile is not None:
-                on_tile(_yi * len(x_starts) + xi, total_tiles)
-            pbar.update(1)
-
-        i = 0
-        while i < len(tile_jobs):
-            if cancel_event is not None and cancel_event.is_set():
-                raise JobCancelled("cancelled")
-            while pause_event is not None and pause_event.is_set():
-                if cancel_event is not None and cancel_event.is_set():
-                    raise JobCancelled("cancelled")
-                import time as _time
-
-                _time.sleep(0.05)
-
-            chunk = tile_jobs[i : i + bs]
-            if bs > 1 and batch_infer is not None and len(chunk) > 1:
-                patches = [img[yy:yy2, x:x2] for (_xi, x, x2, yy, yy2) in chunk]
-                ups = batch_infer(patches)
-                for job, up in zip(chunk, ups, strict=True):
-                    _blend_one(*job, up)
-            else:
-                for job in chunk:
-                    xi, x, x2, yy, yy2 = job
-                    _blend_one(xi, x, x2, yy, yy2, infer_fn(img[yy:yy2, x:x2]))
-            i += len(chunk)
-
-        if yi + 1 < len(y_starts):
-            finalize_end = y_starts[yi + 1] * model_scale
-        else:
-            finalize_end = out_H
-
-        local_end = finalize_end - strip_top
-        if local_end > 0:
-            wslice = np.maximum(weight_map[:local_end], 1e-8)
-            np.divide(canvas[:local_end], wslice, out=canvas[:local_end])
-            if float_pipeline:
-                result[flush_row:finalize_end] = np.clip(canvas[:local_end], 0.0, 1.0)
-            else:
-                # Round (not truncate), as the Torch tile path does.
-                done = canvas[:local_end]
-                np.clip(np.rint(done, out=done), 0, 255, out=done)
-                result[flush_row:finalize_end] = done.astype(np.uint8)
-            flush_row = finalize_end
-            if isinstance(result, np.memmap) or getattr(result, "filename", None):
-                result.flush()
-
-        # Carry unflushed overlap rows into the next band (slice copy, not realloc).
-        if finalize_end < strip_bottom:
-            carry_top = finalize_end
-            local_from = finalize_end - strip_top
-            carry_h = strip_h - local_from
-            carry_canvas = np.empty((carry_h, out_W, C), dtype=np.float32)
-            carry_weight = np.empty((carry_h, out_W, 1), dtype=np.float32)
-            carry_canvas[:] = canvas[local_from:]
-            carry_weight[:] = weight_map[local_from:]
-        else:
-            carry_canvas = None
-            carry_weight = None
-
-        # Adaptive strip checkpoints: first/last band, on pause, every ~2 bands,
-        # or when enough wall time / flushed bytes elapsed (slow disks).
+    except BaseException:
+        # The traceback would keep the file open, and Windows cannot delete open files.
         if job_dir is not None:
-            elapsed = _time.monotonic() - _ckpt_t0
-            flushed_bytes = max(0, flush_row - _ckpt_flush0) * out_W * C
-            due_time = elapsed >= 30.0
-            due_bytes = flushed_bytes >= (64 * 1024 * 1024)
-            if (
-                yi == 0
-                or yi == len(y_starts) - 1
-                or (yi + 1) % 2 == 0
-                or due_time
-                or due_bytes
-                or (pause_event is not None and pause_event.is_set())
-            ):
-                from .checkpoint import StripCheckpoint, save_strip_checkpoint
-
-                save_strip_checkpoint(
-                    job_dir,
-                    StripCheckpoint(
-                        pass_index=pass_index,
-                        flush_row=flush_row,
-                        out_h=out_H,
-                        out_w=out_W,
-                        channels=C,
-                        model_scale=model_scale,
-                        tile=tile,
-                        overlap=overlap,
-                        config_hash=cfg_hash,
-                    ),
-                    result_mmap_path=mmap_path,
-                    carry_canvas=carry_canvas,
-                    carry_weight=carry_weight,
-                    carry_top=carry_top if carry_canvas is not None else flush_row,
-                )
-                _ckpt_t0 = _time.monotonic()
-                _ckpt_flush0 = flush_row
-
-        del canvas, weight_map
+            close_memmap(result)
+        raise
 
     pbar.close()
     if job_dir is not None:
-        from .checkpoint import clear_strip_checkpoint
-
         clear_strip_checkpoint(job_dir)
-    if isinstance(result, np.memmap) or getattr(result, "filename", None) is not None:
-        result.flush()
-        # Keep the memmap for mid-size results when job_dir owns it — avoids
-        # doubling peak RAM. Callers that need a plain ndarray can copy.
-        if out_bytes < memmap_threshold * 4 and jd is None:
-            result = np.array(result)
-    return result
+    return result if result is not None else np.empty((0, out_W, C), dtype=out_dtype)
 
 
 def make_infer_fn(descriptor, device, fp16: bool):

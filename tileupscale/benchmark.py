@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import UpscaleConfig
-from .engine import execute
+from .engine import execute, warm_model
 
 
 def user_config_dir() -> Path:
@@ -57,11 +57,10 @@ def run_benchmark(
     """
     Time a small centered crop upscale (mock-friendly when execute is patched).
     """
-    from PIL import Image
+    from .io_utils import probe_image_size
 
     src = Path(image)
-    with Image.open(src) as im:
-        w, h = im.size
+    w, h = probe_image_size(src)
     cs = min(crop_size, w, h)
     x = max(0, (w - cs) // 2)
     y = max(0, (h - cs) // 2)
@@ -76,6 +75,7 @@ def run_benchmark(
         quiet=True,
         crop=(x, y, cs, cs),
     )
+    warm_model(cfg)  # loading (or downloading) the model is not part of the timing
     t0 = time.perf_counter()
     try:
         result = execute(cfg)

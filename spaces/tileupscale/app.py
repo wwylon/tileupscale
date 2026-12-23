@@ -25,6 +25,7 @@ os.environ.setdefault("UPSCALE_JOBS_DIR", str(Path(tempfile.gettempdir()) / "til
 os.environ.setdefault("UPSCALE_JOB_TTL_S", "1800")
 os.environ.setdefault("UPSCALE_MAX_UPLOAD_BYTES", str(20 * 1024 * 1024))
 os.environ.setdefault("UPSCALE_MAX_JOBS", "64")
+os.environ.setdefault("UPSCALE_HIDE_PATHS", "1")
 
 # ZeroGPU requires `spaces` to be imported before torch; absent when run locally.
 try:
@@ -43,6 +44,7 @@ from tileupscale.api import jobs as job_routes
 from tileupscale.api.system_routes import api_locale as locale_route
 from tileupscale.config import UpscaleConfig
 from tileupscale.engine import execute
+from tileupscale.estimates import parse_print_size, target_size_for_print
 from tileupscale.job_prep import resolve_scale_and_targets
 from tileupscale.models import DEFAULT_WEIGHTS_DIR, ensure_model
 from tileupscale.system import gather_system_info
@@ -115,6 +117,7 @@ def _execute_on_gpu(settings_json: str, input_path: str, output_path: str, job_d
 
 def _finish(job, state, event: dict) -> None:
     job.state = state
+    job.finished_at = time.time()
     S._push_event(job, event)
 
 
@@ -131,6 +134,7 @@ def _drop_stale_pending() -> None:
         dropped = [S._jobs[jid] for jid in rules.stale_pending(pending, time.time(), capacity)]
         for job in dropped:
             job.state = S.JobState.cancelled
+            job.finished_at = time.time()
     for job in dropped:  # outside the locks; tells a still-open page to stop waiting
         S._push_event(job, {"type": "cancelled", "message": "cancelled"})
 
@@ -172,8 +176,8 @@ def run_job(job_id: str) -> str:
                         "type": "done",
                         "pct": 1.0,
                         "message": "done",
-                        "result": str(job.output_path),
-                        "display": str(display),
+                        "result": job.output_path.name,
+                        "display": display.name,
                         "cli": job.cli_hint,
                     },
                 )
@@ -290,6 +294,10 @@ async def create_job(
         crop = clean.get("crop")
         if crop:
             width, height = min(int(crop["w"]), width), min(int(crop["h"]), height)
+        paper = json.loads(settings or "{}").get("print_size")
+        if paper:  # turned into pixels here, so the size limit below sees it
+            box = parse_print_size(paper, int(json.loads(settings).get("print_dpi") or 300))
+            clean["target_size"] = target_size_for_print(width, height, *box)
         sizing = {k: clean.get(k) for k in ("scale", "target_size", "width", "height")}
         if all(v is None for v in sizing.values()):
             sizing["scale"] = clean["scale"] = 4.0

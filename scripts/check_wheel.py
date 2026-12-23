@@ -9,6 +9,8 @@ REQUIRED = (
     "ui/index.html",
     "ui/simple.html",
     "ui/bridge/core.js",
+    "ui/bridge/run.js",
+    "ui/bridge/panel.js",
     "locales/en.json",
     "docs/help/first_run.md",
     "docs/help/pl/first_run.md",

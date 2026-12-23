@@ -1,8 +1,7 @@
 """One call that answers "what would this upscale cost?" without running it.
 
-Reuses the logic behind ``POST /api/preflight`` (sizes, resource checks) and
-``POST /api/estimate`` (time range), so the CLI ``--dry-run --json`` flag, the
-MCP ``estimate_upscale`` tool and the web UI agree.
+Built on ``planning``, as are ``POST /api/preflight`` and ``POST /api/estimate``, so
+the CLI ``--dry-run``, the MCP ``estimate_upscale`` tool and the web UI agree.
 """
 
 from __future__ import annotations
@@ -10,82 +9,70 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import click
+
+from .config import UpscaleConfig
+
 
 def image_size(path: Path | str) -> tuple[int, int]:
-    """Pixel size of an image without decoding it fully."""
-    from PIL import Image
+    """Pixel size as displayed (EXIF rotation applied), without decoding the image."""
+    from .io_utils import probe_image_size
 
-    with Image.open(path) as im:
-        return int(im.size[0]), int(im.size[1])
+    return probe_image_size(path)
 
 
-def estimate_job(
-    path: Path | str,
-    *,
-    scale: float | None = None,
-    target_size: int | None = None,
-    width: int | None = None,
-    height: int | None = None,
-    model: str = "RealESRGAN_x4plus",
-    device: str = "auto",
-    half: bool = False,
-    tile: int | None = None,
-    algorithm: str | None = None,
-) -> dict[str, Any]:
-    """Return sizes, pass count, resource check, time range and a model hint."""
-    from fastapi import HTTPException
+def target_for_print(
+    path: Path | str, print_size: str, dpi: int, crop: tuple[int, int] | None = None
+) -> int:
+    """Long-edge pixels that fit the image (or its crop) into ``60x90cm`` at ``dpi``."""
+    from .estimates import parse_print_size, target_size_for_print
 
-    from .api.media_routes import (
-        EstimateBody,
-        PreflightBody,
-        api_estimate,
-        api_preflight,
-    )
+    w, h = image_size(path)
+    if crop:
+        w, h = min(crop[0], w), min(crop[1], h)
+    return target_size_for_print(w, h, *parse_print_size(print_size, dpi))
+
+
+def estimate_config(cfg: UpscaleConfig) -> dict[str, Any]:
+    """Sizes, pass count, resource checks and time range for the job ``cfg`` describes."""
     from .estimates import print_sizes
-    from .geometry import compute_passes
+    from .job_prep import crop_box
+    from .models import effective_model
+    from .planning import preflight, probe_system, time_estimate
 
-    src = Path(path)
+    src = Path(cfg.input)  # type: ignore[arg-type]
     src_w, src_h = image_size(src)
+    model = effective_model(cfg)
+    system = probe_system(cfg.resolved_device_str(), cfg.half)
     try:
-        pre = api_preflight(
-            PreflightBody(
-                src_w=src_w,
-                src_h=src_h,
-                scale=scale,
-                target_size=target_size,
-                width=width,
-                height=height,
-                model=model,
-                device=device,
-                half=half,
-                tile=tile,
-                algorithm=algorithm,
-            )
+        x0, y0, x1, y1 = crop_box(cfg, src_w, src_h)
+        pre = preflight(
+            cfg, src_w, src_h, system=system, disk_path=Path(cfg.output) if cfg.output else None
         )
-    except HTTPException as exc:
-        raise ValueError(str(exc.detail)) from exc
-    est = api_estimate(
-        EstimateBody(
-            src_w=src_w,
-            src_h=src_h,
-            scale=pre["scale"],
-            model=model,
-            device=device,
-            half=half,
-            tile=tile,
-            algorithm=algorithm,
-        )
+    except click.UsageError as exc:
+        raise ValueError(str(exc)) from exc
+    est = time_estimate(
+        x1 - x0,
+        y1 - y0,
+        pre["scale"],
+        model=model,
+        half=cfg.half,
+        tile=pre["tile"],
+        algorithm=cfg.algorithm,
+        filters=cfg.filters,
+        draft=cfg.draft,
+        system=system,
     )
     out_w, out_h = int(pre["target_w"]), int(pre["target_h"])
-    result: dict[str, Any] = {
+    return {
         "input": str(src),
-        "input_size": [src_w, src_h],
+        "input_size": [x1 - x0, y1 - y0],
         "output_size": [out_w, out_h],
         "output_megapixels": round(out_w * out_h / 1_000_000, 2),
         "scale": pre["scale"],
         "model": model,
-        "algorithm": algorithm,
-        "passes": 0 if algorithm else compute_passes(pre["scale"], pre["model_scale"]),
+        "algorithm": cfg.algorithm,
+        "passes": pre["passes"],
         "tile": pre["tile"],
         "device": est["device"],
         "seconds_low": est["seconds_low"],
@@ -95,12 +82,13 @@ def estimate_job(
         "ok": pre["ok"],
         "blocked": pre["blocked"],
         "checks": pre["checks"],
-        "print_300dpi_cm": [
-            p.model_dump() if hasattr(p, "model_dump") else p
-            for p in print_sizes(out_w, out_h, dpis=(300,))
-        ][0],
+        "print_300dpi_cm": print_sizes(out_w, out_h, dpis=(300,))[0].model_dump(),
     }
-    return result
+
+
+def estimate_job(path: Path | str, *, tile: int | None = None, **options: Any) -> dict[str, Any]:
+    """``estimate_config`` for a path and any ``UpscaleConfig`` options (scale, model, ...)."""
+    return estimate_config(UpscaleConfig(input=Path(path), tile=tile or "auto", **options))
 
 
 def format_report(r: dict[str, Any]) -> str:

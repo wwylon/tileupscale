@@ -48,8 +48,3 @@ def nchw_float_batch_to_hwc(out: np.ndarray, *, as_uint8: bool = True) -> list[n
     if arr.ndim == 3:
         return [nchw_float_to_hwc(arr, as_uint8=as_uint8)]
     return [nchw_float_to_hwc(arr[i], as_uint8=as_uint8) for i in range(arr.shape[0])]
-
-
-def nchw_float_to_uint8(out: np.ndarray) -> np.ndarray:
-    """float NCHW or CHW in [0, 1] → uint8 HWC."""
-    return nchw_float_to_hwc(out, as_uint8=True)

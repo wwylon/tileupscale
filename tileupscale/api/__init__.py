@@ -10,9 +10,11 @@ def include_routers(app: FastAPI) -> None:
     from .jobs import router as jobs_router
     from .media_routes import router as media_router
     from .models_routes import router as models_router
+    from .panel_routes import router as panel_router
     from .system_routes import router as system_router
 
     app.include_router(jobs_router)
+    app.include_router(panel_router)
     app.include_router(compare_router)
     app.include_router(models_router)
     app.include_router(system_router)

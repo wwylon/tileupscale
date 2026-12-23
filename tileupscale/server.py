@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import queue
+import os
 import re
 import shutil
 import tempfile
 import threading
+import time
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -25,7 +26,7 @@ from .api.guard import install_guard
 from .cli import settings_to_cli
 from .config import UpscaleConfig
 from .data_paths import DATA_ROOT
-from .engine import execute
+from .engine import execute, release_models
 from .events import EventLog
 from .models import (
     DEFAULT_WEIGHTS_DIR,
@@ -35,10 +36,11 @@ from .models import (
 )
 from .schema import LANGUAGE_CATALOG, JobSettings, ModelInfo
 from .tiling import JobCancelled
+from .worker import SerialWorker
 
 
 def _env_path(name: str, default: Path) -> Path:
-    raw = __import__("os").environ.get(name)
+    raw = os.environ.get(name)
     return Path(raw) if raw else default
 
 
@@ -47,8 +49,6 @@ LOCALES_DIR = _env_path("UPSCALE_LOCALES_DIR", DATA_ROOT / "locales")
 DOCS_DIR = _env_path("UPSCALE_DOCS_DIR", DATA_ROOT / "docs")
 def _default_jobs_root() -> Path:
     """Prefer a per-user app data dir over the shared system temp."""
-    import os
-
     override = os.environ.get("UPSCALE_JOBS_DIR")
     if override:
         return Path(override)
@@ -59,15 +59,20 @@ def _default_jobs_root() -> Path:
 
 
 JOBS_ROOT = _default_jobs_root()
-JOB_TTL_S = int(__import__("os").environ.get("UPSCALE_JOB_TTL_S", str(6 * 3600)))
-MAX_JOBS = int(__import__("os").environ.get("UPSCALE_MAX_JOBS", "32"))
+JOB_TTL_S = int(os.environ.get("UPSCALE_JOB_TTL_S", str(6 * 3600)))
+# Safety cap only. Finished jobs leave by age, so a big batch keeps all its results.
+MAX_JOBS = int(os.environ.get("UPSCALE_MAX_JOBS", "1000"))
+# Unfinished jobs that can still be resumed are kept longer than JOB_TTL_S.
+CHECKPOINT_TTL_S = int(os.environ.get("UPSCALE_CHECKPOINT_TTL_S", str(7 * 86400)))
+# New jobs are refused when less than this is free on the jobs drive.
+MIN_FREE_BYTES = int(os.environ.get("UPSCALE_MIN_FREE_BYTES", str(1024**3)))
 MAX_UPLOAD_BYTES = int(
-    __import__("os").environ.get("UPSCALE_MAX_UPLOAD_BYTES", str(200 * 1024 * 1024))
+    os.environ.get("UPSCALE_MAX_UPLOAD_BYTES", str(200 * 1024 * 1024))
 )
-MAX_QUEUE = int(__import__("os").environ.get("UPSCALE_MAX_QUEUE", "16"))
+MAX_QUEUE = int(os.environ.get("UPSCALE_MAX_QUEUE", "16"))
 
 # Desktop / frozen builds store models under %LOCALAPPDATA%\Upscale\models
-_models_override = __import__("os").environ.get("UPSCALE_MODELS_DIR")
+_models_override = os.environ.get("UPSCALE_MODELS_DIR")
 if _models_override:
     from . import models as _models_mod
 
@@ -99,7 +104,8 @@ class JobRecord:
     output_path: Path | None = None
     error: str | None = None
     cli_hint: str = ""
-    created_at: float = field(default_factory=lambda: __import__("time").time())
+    created_at: float = field(default_factory=time.time)
+    finished_at: float | None = None
     last_pct: float = 0.0
     # Wall-clock accounting for speed learning (excludes pause time).
     run_started_at: float | None = None
@@ -110,34 +116,34 @@ class JobRecord:
 
 _jobs: dict[str, JobRecord] = {}
 _jobs_lock = threading.Lock()
-_job_queue: queue.Queue[str | None] = queue.Queue()
-_worker_started = False
+# One thread runs all jobs; when idle it frees the model it kept loaded.
+_worker = SerialWorker(
+    lambda job_id: _run_job(job_id), "upscale-job-worker", on_idle=lambda: _release_idle_model()
+)
+_job_queue = _worker.queue
+_ensure_worker = _worker.ensure
 # Serialize GPU/CPU inference across job worker and compare threads.
 _execute_lock = threading.Lock()
 
 
 def _purge_expired_compare_jobs() -> None:
-    import time
-
     now = time.time()
     with _compare_lock:
         dead = [
             rid
             for rid, run in _compare_jobs.items()
             if run.state in ("done", "error", "cancelled")
-            and now - getattr(run, "created_at", now) > JOB_TTL_S
+            and now - (getattr(run, "finished_at", None) or run.created_at) > JOB_TTL_S
         ]
+        dirs = [_compare_jobs.pop(rid).dir for rid in dead]
         for rid in dead:
-            run = _compare_jobs.pop(rid, None)
             _compare_runs.pop(rid, None)
-            if run is not None:
-                shutil.rmtree(run.dir, ignore_errors=True)
+    for d in dirs:
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def _purge_stale_job_dirs_on_disk() -> None:
-    """Delete job directories older than JOB_TTL_S that have no valid strip CK."""
-    import time
-
+    """Delete old job directories; resumable ones live until CHECKPOINT_TTL_S."""
     now = time.time()
     if not JOBS_ROOT.is_dir():
         return
@@ -151,42 +157,36 @@ def _purge_stale_job_dirs_on_disk() -> None:
         if age <= JOB_TTL_S:
             continue
         strip = child / "checkpoints" / "strip.json"
-        if strip.is_file():
+        if strip.is_file() and age <= CHECKPOINT_TTL_S:
             continue
         shutil.rmtree(child, ignore_errors=True)
 
 
 def _purge_expired_jobs() -> None:
-    import time
-
     now = time.time()
     _purge_expired_compare_jobs()
     with _jobs_lock:
-        dead = [
-            jid
-            for jid, j in _jobs.items()
-            if j.state in (JobState.done, JobState.error, JobState.cancelled)
-            and now - j.created_at > JOB_TTL_S
-        ]
-        for jid in dead:
-            job = _jobs.pop(jid, None)
-            if job is not None:
-                shutil.rmtree(job.job_dir, ignore_errors=True)
-        # Cap total retained jobs (oldest finished first)
-        if len(_jobs) > MAX_JOBS:
-            finished = sorted(
-                (
-                    (jid, j)
-                    for jid, j in _jobs.items()
-                    if j.state
-                    in (JobState.done, JobState.error, JobState.cancelled)
-                ),
-                key=lambda x: x[1].created_at,
+        finished = sorted(
+            (
+                (j.finished_at or j.created_at, jid)
+                for jid, j in _jobs.items()
+                if j.state in (JobState.done, JobState.error, JobState.cancelled)
             )
-            overflow = len(_jobs) - MAX_JOBS
-            for jid, job in finished[:overflow]:
-                _jobs.pop(jid, None)
-                shutil.rmtree(job.job_dir, ignore_errors=True)
+        )
+        overflow = max(0, len(_jobs) - MAX_JOBS)
+        dead = [
+            jid for n, (t, jid) in enumerate(finished) if n < overflow or now - t > JOB_TTL_S
+        ]
+        gone = [_jobs.pop(jid) for jid in dead]
+    # A job that can still be resumed keeps its folder until CHECKPOINT_TTL_S.
+    dirs = [
+        j.job_dir
+        for j in gone
+        if j.state == JobState.done or not (j.job_dir / "checkpoints" / "strip.json").is_file()
+    ]
+    # Deleting big folders is slow: never while holding the lock.
+    for d in dirs:
+        shutil.rmtree(d, ignore_errors=True)
 
 
 class ExternalModelBody(BaseModel):
@@ -198,21 +198,16 @@ class ExternalModelBody(BaseModel):
     description: str = ""
 
 
-def _ensure_worker() -> None:
-    """Start the single job worker if needed.
+def _release_idle_model() -> None:
+    with _execute_lock:
+        release_models()
 
-    Safe to call while holding ``_jobs_lock``: the fast path returns without
-    re-entering the lock once the worker is up (avoids non-reentrant deadlock).
-    """
-    global _worker_started
-    if _worker_started:
-        return
-    with _jobs_lock:
-        if _worker_started:
-            return
-        _worker_started = True
-    t = threading.Thread(target=_worker_loop, name="upscale-job-worker", daemon=True)
-    t.start()
+
+def shown_path(path: Path | None) -> str | None:
+    """Path for API replies; only the file name on public hosts (UPSCALE_HIDE_PATHS=1)."""
+    if path is None:
+        return None
+    return path.name if os.environ.get("UPSCALE_HIDE_PATHS") == "1" else str(path)
 
 
 def _settings_to_config(
@@ -264,8 +259,6 @@ def _push_event(job: JobRecord, event: dict[str, Any]) -> None:
 
 
 def _active_run_seconds(job: JobRecord) -> float:
-    import time
-
     if job.run_started_at is None:
         return 0.0
     now = time.time()
@@ -275,50 +268,8 @@ def _active_run_seconds(job: JobRecord) -> float:
     return max(0.0, now - job.run_started_at - paused)
 
 
-def _record_job_speed(job: JobRecord, seconds: float) -> None:
-    """Learn MP/s from a finished job for future /api/estimate calls."""
-    try:
-        from PIL import Image
-
-        from .estimates import output_dimensions
-        from .models import registry_scale
-        from .speed_stats import normalize_device, record_from_job
-        from .system import gather_system_info
-
-        with Image.open(job.input_path) as im:
-            src_w, src_h = im.size
-        s = job.settings
-        if s.crop is not None:
-            src_w = max(1, int(s.crop.w))
-            src_h = max(1, int(s.crop.h))
-        _ow, _oh, scale = output_dimensions(
-            src_w,
-            src_h,
-            scale=s.scale,
-            target_size=s.target_size,
-            width=s.width,
-            height=s.height,
-        )
-        sys_info = gather_system_info(device=s.device, fp16=s.half)
-        device = normalize_device(sys_info.device or s.device)
-        record_from_job(
-            model=s.model,
-            device=device,
-            seconds=seconds,
-            src_w=src_w,
-            src_h=src_h,
-            scale=float(scale),
-            half=bool(s.half),
-            algorithm=s.algorithm,
-            model_scale=registry_scale(s.model),
-        )
-    except Exception:  # noqa: BLE001
-        pass
-
-
 def _run_job(job_id: str) -> None:
-    import time
-
+    from .speed_stats import record_cfg_run
     from .tiling import clear_mask_cache
 
     with _jobs_lock:
@@ -340,20 +291,6 @@ def _run_job(job_id: str) -> None:
         job.run_started_at = time.time()
         job.pause_started_at = job.run_started_at if paused else None
         job.paused_seconds = 0.0
-    out_path = job.job_dir / f"result{_output_suffix(job.settings)}"
-    resume_ck = bool(job.resume_from_checkpoint)
-    job.resume_from_checkpoint = False
-    cfg = _settings_to_config(
-        job.settings,
-        input_path=job.input_path,
-        output_path=out_path,
-        job_dir=job.job_dir,
-        cancel_event=job.cancel_event,
-        pause_event=job.pause_event,
-        resume_from_checkpoint=resume_ck,
-    )
-    job.cli_hint = settings_to_cli(cfg)
-
     def on_progress(ev: dict) -> None:
         if ev.get("pct") is not None:
             job.last_pct = float(ev["pct"])
@@ -376,6 +313,21 @@ def _run_job(job_id: str) -> None:
         _push_event(job, ev)
 
     try:
+        out_path = job.job_dir / f"result{_output_suffix(job.settings)}"
+        resume_ck = bool(job.resume_from_checkpoint)
+        job.resume_from_checkpoint = False
+        cfg = _settings_to_config(
+            job.settings,
+            input_path=job.input_path,
+            output_path=out_path,
+            job_dir=job.job_dir,
+            cancel_event=job.cancel_event,
+            pause_event=job.pause_event,
+            resume_from_checkpoint=resume_ck,
+        )
+        job.cli_hint = settings_to_cli(cfg)
+        display_path = job.job_dir / "display.png"
+        cfg.preview_path = display_path
         # Honor pause before acquiring the GPU lock so a paused queued job
         # does not block compare / benchmark.
         while job.pause_event.is_set():
@@ -397,28 +349,28 @@ def _run_job(job_id: str) -> None:
             )
         except OSError:
             pass
-        display_path = job.job_dir / "display.png"
         try:
-            _make_preview(actual, display_path, max_edge=4096)
+            if not display_path.is_file():
+                _make_preview(actual, display_path, max_edge=4096)
         except Exception:  # noqa: BLE001
             # Do not fall back to the full master (can be a huge TIFF/PSB).
             pass
         job.state = JobState.done
         try:
-            from .checkpoint import clear_strip_checkpoint
+            from .checkpoint import clear_work_files
 
-            clear_strip_checkpoint(job.job_dir)
+            clear_work_files(job.job_dir)
         except Exception:  # noqa: BLE001
             pass
-        _record_job_speed(job, _active_run_seconds(job))
+        record_cfg_run(cfg, _active_run_seconds(job))
         _push_event(
             job,
             {
                 "type": "done",
                 "pct": 1.0,
                 "message": "done",
-                "result": str(actual),
-                "display": str(display_path) if display_path.is_file() else None,
+                "result": shown_path(actual),
+                "display": shown_path(display_path) if display_path.is_file() else None,
                 "cli": job.cli_hint,
             },
         )
@@ -430,18 +382,8 @@ def _run_job(job_id: str) -> None:
         job.error = str(exc)
         _push_event(job, {"type": "error", "pct": job.last_pct, "message": str(exc)})
     finally:
+        job.finished_at = time.time()
         _purge_expired_jobs()
-
-
-def _worker_loop() -> None:
-    while True:
-        job_id = _job_queue.get()
-        if job_id is None:
-            break
-        try:
-            _run_job(job_id)
-        finally:
-            _job_queue.task_done()
 
 
 def _model_tags(name: str, meta: dict) -> list[str]:
@@ -609,8 +551,6 @@ def ui_asset(asset_path: str) -> FileResponse:
     return FileResponse(path, headers=_UI_NO_CACHE)
 
 
-
-
 def _get_job(job_id: str) -> JobRecord:
     with _jobs_lock:
         job = _jobs.get(job_id)
@@ -662,7 +602,9 @@ def _find_result_file(job_dir: Path) -> Path | None:
         if p.is_file() and p.stat().st_size > 0:
             return p
     matches = sorted(
-        p for p in job_dir.glob("result.*") if p.is_file() and p.stat().st_size > 0
+        p
+        for p in job_dir.glob("result.*")
+        if p.suffix != ".part" and p.is_file() and p.stat().st_size > 0
     )
     return matches[0] if matches else None
 
@@ -713,8 +655,6 @@ def _discard_bad_checkpoint(job_dir: Path) -> None:
         pass
 
 
-
-
 def _strip_checkpoint_info_from_dir(job_dir: Path) -> dict[str, Any] | None:
     """Return resume metadata only when the strip checkpoint is actually usable."""
     from .checkpoint import load_strip_checkpoint
@@ -739,70 +679,9 @@ def _strip_checkpoint_info(job: JobRecord) -> dict[str, Any] | None:
     return _strip_checkpoint_info_from_dir(job.job_dir)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 _compare_runs: dict[str, Path] = {}
 _compare_jobs: dict[str, Any] = {}
 _compare_lock = threading.Lock()
-
-
-
-
-
-
-
-
-
-
-
 
 
 from tileupscale.api import include_routers
@@ -823,7 +702,6 @@ _register_mcp_route()
 
 def run_server(host: str = "127.0.0.1", port: int = 8787) -> None:
     import ipaddress
-    import os
     import signal
 
     import uvicorn

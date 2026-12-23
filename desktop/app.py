@@ -79,6 +79,20 @@ def _prepare_env() -> None:
         os.environ.setdefault("UPSCALE_LOCALES_DIR", str(meipass / "locales"))
 
 
+def _pick_port(preferred: int) -> int:
+    """``preferred`` when free, else any free port: another program may own it."""
+    import socket
+
+    for port in (preferred, 0):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind((HOST, port))
+            except OSError:
+                continue
+            return int(s.getsockname()[1])
+    return preferred
+
+
 def _start_server() -> None:
     from tileupscale.server import run_server
 
@@ -111,7 +125,9 @@ def _menu_texts() -> dict[str, str]:
 
 
 def main() -> None:
+    global PORT
     _prepare_env()
+    PORT = _pick_port(PORT)
     try:
         import webview
     except ImportError as exc:
@@ -206,6 +222,8 @@ def main() -> None:
     except Exception:
         menu = None
 
+    # Off by default in pywebview: every Download button would do nothing.
+    webview.settings["ALLOW_DOWNLOADS"] = True
     window = webview.create_window(
         "Upscale",
         url,

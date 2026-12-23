@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from .geometry import planned_passes
 from .io_utils import LONG_EDGE_TIFF_THRESHOLD
-from .pipeline import compute_passes
 from .schema import PrintSize, ResourceCheck, ResourceRow, ResourceStatus
 
 VramFit = Literal["ok", "tight", "spill"]
@@ -18,11 +18,12 @@ VramFit = Literal["ok", "tight", "spill"]
 #   cuda SPAN: clean run 0.084 MP/s on a 0.59 MP input. RealESRGAN ran 0.023 on the same
 #   input but 0.0156 on the 3 MP job, so larger inputs run ~30% slower; SPAN is set to 0.06.
 #   Half precision measured ~1.6x (RealESRGAN) but is not applied: estimates err long.
-#   cpu RealESRGAN_x4plus 0.001 (clean run 0.0015), cpu SPAN 0.03; mps: not measured
+#   cpu RealESRGAN_x4plus 0.001 (clean run 0.0015), cpu SPAN 0.03
+#   mps: not measured; a cautious guess between the CPU and the laptop GPU
 SPEED_MP_S = {
     "cuda": {"RealESRGAN_x4plus": 0.0156, "default": 0.0156, "4x-spanx4-ch48": 0.06},
     "cpu": {"RealESRGAN_x4plus": 0.001, "4x-spanx4-ch48": 0.03, "default": 0.001},
-    "mps": {"default": 1.5},
+    "mps": {"default": 0.01},
 }
 
 BYTES_PER_PIXEL = {
@@ -158,6 +159,7 @@ def estimate_time_seconds(
     model_load_seconds: float | None = None,
     algorithm: str | None = None,
     calibrated: bool = False,
+    draft: bool = False,
 ) -> tuple[float, float]:
     """Return (low, high) seconds using MP/s factors (table or learned).
 
@@ -187,11 +189,11 @@ def estimate_time_seconds(
         load_s = 0.2 if calibrated else 0.5
         download_s = 0.0
     else:
-        passes = compute_passes(scale, model_scale)
+        passes = planned_passes(scale, model_scale, draft=draft)
         if passes == 0:
             return 0.1, 0.5
         mp_s = measured_mp_s or factors.get(model, factors.get("default", 1.0))
-        work_mp = work_megapixels(src_w, src_h, scale, model_scale=model_scale)
+        work_mp = work_megapixels(src_w, src_h, scale, model_scale=model_scale, draft=draft)
         compute = (work_mp / max(mp_s, 1e-6)) * max(filter_factor, 1.0)
         if model_load_seconds is not None:
             load_s = model_load_seconds
@@ -238,6 +240,47 @@ def model_fits_vram(
     return "ok"
 
 
+def work_memory_mb(
+    src_w: int,
+    src_h: int,
+    out_w: int,
+    out_h: int,
+    *,
+    passes: int,
+    model_scale: int,
+    tile: int,
+    overlap: int = 32,
+    sample_bytes: int = 1,
+    file_backed: bool = False,
+) -> tuple[float, float]:
+    """``(peak RAM, pass files on disk)`` in MB for the passes a job really runs.
+
+    ``file_backed`` jobs (web) keep every pass on disk. Otherwise the output of the last
+    pass is shrunk while it is produced, and only outputs between passes stay in RAM.
+    """
+    channels = 3
+    w, h = src_w, src_h
+    result = out_w * out_h * channels * sample_bytes
+    peak, files = 0.0, 0.0
+    held: float = w * h * channels * sample_bytes
+    for p in range(passes):
+        w, h = w * model_scale, h * model_scale
+        # Float colour + weight for one band of tiles, plus the overlap carried over.
+        band = w * min(h, (tile + 2 * overlap) * model_scale) * (channels + 1) * 4
+        whole = w * h * channels * sample_bytes
+        if file_backed:
+            files += whole
+            produced = 0.0
+        else:
+            produced = result if p == passes - 1 else whole
+        peak = max(peak, held + band + produced)
+        held = produced
+    # Finishing holds the result twice (before and after a blend or filter), then encodes it.
+    peak = max(peak, 2 * result + src_w * src_h * channels * sample_bytes)
+    mb = 1024 * 1024
+    return peak / mb, files / mb
+
+
 def resource_check(
     *,
     out_w: int,
@@ -249,20 +292,17 @@ def resource_check(
     ram_available_mb: int | None,
     disk_free_mb: int | None,
     model_ready: bool,
+    ram_needed_mb: float | None = None,
+    pass_files_mb: float = 0.0,
 ) -> ResourceCheck:
     rows: list[ResourceRow] = []
     blocked = False
 
-    # Strip peak ≈ full-width × tile×model_scale float canvas + weight + uint8.
-    # Default model_scale 4 matches shipped weights; clamp to output height.
-    model_scale_guess = 4
-    strip_h = max(64, min(tile * model_scale_guess, out_h))
-    need_ram = (
-        (out_w * strip_h * 3 * 4)  # float canvas
-        + (out_w * strip_h * 4)  # weight map
-        + (out_w * out_h * 3)  # uint8 result (often memmap)
-        + (out_w * out_h * 3 * 0.25)  # spill / misc
-    ) / (1024 * 1024)
+    need_ram = ram_needed_mb
+    if need_ram is None:  # sizes only: assume one 4x pass
+        need_ram, _files = work_memory_mb(
+            max(1, out_w // 4), max(1, out_h // 4), out_w, out_h, passes=1, model_scale=4, tile=tile
+        )
     if ram_available_mb is None:
         rows.append(ResourceRow(name="RAM", status=ResourceStatus.ok, detail="unknown"))
     elif ram_available_mb < need_ram * 0.5:
@@ -335,7 +375,7 @@ def resource_check(
             )
         )
 
-    out_mb = (out_w * out_h * 3) / (1024 * 1024)
+    out_mb = (out_w * out_h * 3) / (1024 * 1024) + pass_files_mb / 2
     if disk_free_mb is None:
         rows.append(ResourceRow(name="Disk", status=ResourceStatus.ok, detail="unknown"))
     elif disk_free_mb < out_mb * 2:

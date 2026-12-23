@@ -3,8 +3,8 @@
 ## Setup
 
 ```text
-git clone https://github.com/wwylon/upscale.git
-cd upscale
+git clone https://github.com/wwylon/tileupscale.git
+cd tileupscale
 pip install -e ".[dev,server,mcp]"
 upscale --help
 ```

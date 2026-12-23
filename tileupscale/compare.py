@@ -193,7 +193,7 @@ def make_contact_sheet(
     All variants share one crop and scale, so cells are the same size and pixel
     differences line up. Labels carry the variant name and its run time.
     """
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, ImageOps
 
     ok = [r for r in rows if r.get("path") and Path(r["path"]).is_file()]
     if not ok:
@@ -205,7 +205,8 @@ def make_contact_sheet(
     first = Image.open(ok[0]["path"]).convert("RGB")
     cw, ch = first.size
     with Image.open(image) as src:
-        orig = src.convert("RGB").crop((crop.x, crop.y, crop.x + crop.w, crop.y + crop.h))
+        # The crop was taken from the image as displayed, so rotate this one too.
+        orig = ImageOps.exif_transpose(src).convert("RGB").crop((crop.x, crop.y, crop.x + crop.w, crop.y + crop.h))
     cells.append(("original (nearest)", orig.resize((cw, ch), Image.NEAREST)))
     for r in ok:
         im = first if r is ok[0] else Image.open(r["path"]).convert("RGB")

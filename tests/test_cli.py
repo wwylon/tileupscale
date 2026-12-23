@@ -103,14 +103,15 @@ def test_watch_once_processes_then_ignores(tmp_path: Path, monkeypatch: pytest.M
     Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8)).save(src_dir / "a.png")
 
     from tileupscale import cli as cli_mod
+    from tileupscale.job_prep import plan_output
 
     calls: list[str] = []
 
     def fake_execute(cfg):
         calls.append(Path(cfg.input).name)
-        Path(cfg.output).parent.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(np.zeros((16, 16, 3), dtype=np.uint8)).save(cfg.output)
-        return Path(cfg.output)
+        out = plan_output(cfg)  # the name the real engine writes
+        Image.fromarray(np.zeros((16, 16, 3), dtype=np.uint8)).save(out)
+        return out
 
     monkeypatch.setattr(cli_mod, "execute", fake_execute)
     runner = CliRunner()

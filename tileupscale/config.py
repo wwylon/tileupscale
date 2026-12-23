@@ -34,7 +34,7 @@ class UpscaleConfig:
     # Phase 1+
     crop: tuple[int, int, int, int] | None = None
     strength: float = 1.0
-    denoise: float = 0.5
+    denoise: float | None = None
     blend_model: str | None = None
     blend: float = 0.5
     format: str = "auto"
@@ -54,6 +54,16 @@ class UpscaleConfig:
     export_tiles: str | None = None
     # Micro-batch tiles within a strip (VRAM-sensitive; OOM halves automatically)
     batch_size: int = 1
+    # One model pass, then Lanczos
+    draft: bool = False
+    # DPI written into the result (print size jobs); None keeps the source's
+    output_dpi: int | None = None
+    # Copy EXIF and the source file's date to the result
+    keep_metadata: bool = False
+    # Allow the result to replace its own input file (CLI: --on-exists overwrite).
+    replace_input: bool = False
+    # Also write a browser preview (long edge <= 4096) here, from pixels in memory
+    preview_path: Path | None = None
 
     def resolved_weights_dir(self) -> Path:
         return self.weights_dir or DEFAULT_WEIGHTS_DIR

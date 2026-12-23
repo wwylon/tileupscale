@@ -8,7 +8,6 @@ job. Finished records are trimmed to the newest ``keep``.
 from __future__ import annotations
 
 import itertools
-import queue
 import threading
 import time
 import uuid
@@ -18,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .tiling import JobCancelled
+from .worker import SerialWorker
 
 QUEUED, RUNNING, DONE, ERROR, CANCELLED = "queued", "running", "done", "error", "cancelled"
 FINISHED = frozenset({DONE, ERROR, CANCELLED})
@@ -55,14 +55,21 @@ class McpJob:
         return round(elapsed * (1.0 - self.pct) / self.pct)
 
 
+def _release_models() -> None:
+    from .engine import release_models
+
+    release_models()
+
+
 class JobStore:
     def __init__(self, *, keep: int = 50) -> None:
         self._keep = keep
         self._lock = threading.Lock()
         self._jobs: dict[str, McpJob] = {}
-        self._queue: queue.Queue[McpJob] = queue.Queue()
         self._seq = itertools.count(1)
-        self._worker: threading.Thread | None = None
+        self._worker = SerialWorker(
+            self._work, "tileupscale-mcp-worker", on_idle=_release_models
+        )
         # Cancel events of blocking tools (upscale_image, batch_upscale) that run on the caller.
         self._external: dict[str, threading.Event] = {}
 
@@ -83,35 +90,28 @@ class JobStore:
         with self._lock:
             job.seq = next(self._seq)
             self._jobs[job.id] = job
-            if self._worker is None or not self._worker.is_alive():
-                self._worker = threading.Thread(
-                    target=self._work, name="tileupscale-mcp-worker", daemon=True
-                )
-                self._worker.start()
-        self._queue.put(job)
+        self._worker.put(job)
         return job
 
-    def _work(self) -> None:
-        while True:
-            job = self._queue.get()
-            if job.state == CANCELLED:  # cancelled while queued
-                continue
-            job.state = RUNNING
-            job.started = time.monotonic()
-            try:
-                out = job.run(job)
-                job.output = str(out) if out is not None else None
-                job.pct = 1.0
-                job.state = DONE
-            except JobCancelled:
-                job.state = CANCELLED
-                job.message = "cancelled"
-            except Exception as exc:  # noqa: BLE001
-                job.state = ERROR
-                job.error = str(exc) or type(exc).__name__
-            finally:
-                job.finished = time.monotonic()
-                self._trim()
+    def _work(self, job: McpJob) -> None:
+        if job.state == CANCELLED:  # cancelled while queued
+            return
+        job.state = RUNNING
+        job.started = time.monotonic()
+        try:
+            out = job.run(job)
+            job.output = str(out) if out is not None else None
+            job.pct = 1.0
+            job.state = DONE
+        except JobCancelled:
+            job.state = CANCELLED
+            job.message = "cancelled"
+        except Exception as exc:  # noqa: BLE001
+            job.state = ERROR
+            job.error = str(exc) or type(exc).__name__
+        finally:
+            job.finished = time.monotonic()
+            self._trim()
 
     def _trim(self) -> None:
         with self._lock:

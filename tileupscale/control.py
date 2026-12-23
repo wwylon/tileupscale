@@ -1,12 +1,9 @@
-"""ProgressSink + CancellationToken wrappers (C-001)."""
+"""Progress event helpers (C-001)."""
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable
 from typing import Any
-
-from .tiling import JobCancelled
 
 # Known progress event types (soft validate against schema.ProgressEvent).
 _KNOWN_TYPES = frozenset(
@@ -26,48 +23,6 @@ _KNOWN_TYPES = frozenset(
         "writing",
     }
 )
-
-
-class CancellationToken:
-    """Thin wrapper over ``threading.Event`` for cooperative cancel."""
-
-    __slots__ = ("_event",)
-
-    def __init__(self, event: threading.Event | None = None) -> None:
-        self._event = event if event is not None else threading.Event()
-
-    @property
-    def event(self) -> threading.Event:
-        return self._event
-
-    def is_set(self) -> bool:
-        return self._event.is_set()
-
-    def set(self) -> None:
-        self._event.set()
-
-    def clear(self) -> None:
-        self._event.clear()
-
-    def raise_if_cancelled(self, message: str = "cancelled") -> None:
-        if self._event.is_set():
-            raise JobCancelled(message)
-
-
-class PauseToken:
-    """Wrapper: set means paused (matches existing UpscaleConfig.pause_event)."""
-
-    __slots__ = ("_event",)
-
-    def __init__(self, event: threading.Event | None = None) -> None:
-        self._event = event if event is not None else threading.Event()
-
-    @property
-    def event(self) -> threading.Event:
-        return self._event
-
-    def is_paused(self) -> bool:
-        return self._event.is_set()
 
 
 class ProgressSink:

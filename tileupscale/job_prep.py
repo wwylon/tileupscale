@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,14 +30,18 @@ from .geometry import (
     validate_sizing,
 )
 from .io_utils import (
+    check_output_format,
     lanczos_resize,
     load_rgba_with_meta,
+    output_extension,
+    probe_image_size,
     resolve_output_bit_depth,
     save_image,
-    to_uint8,
+    write_preview_array,
 )
-from .naming import resolve_output_path
-from .schema import FilterSettings
+from .naming import OutputExists, resolve_output_path
+from .rows import bands, lanczos_rows
+from .schema import FilterSettings, OnExists
 
 if TYPE_CHECKING:
     from .io_utils import ImageMeta
@@ -79,6 +84,74 @@ class PreparedJob:
     filters: FilterSettings
     show: bool
     log: Callable[[str], None]
+    out_path: Path
+    """File the result will be written to, decided before any work starts."""
+
+
+def crop_box(cfg: UpscaleConfig, w: int, h: int) -> tuple[int, int, int, int]:
+    """``cfg.crop`` clamped to the image as (x0, y0, x1, y1); whole image without a crop."""
+    if cfg.crop is None:
+        return 0, 0, w, h
+    x, y, cw, ch = (int(v) for v in cfg.crop)
+    x0, y0 = max(0, x), max(0, y)
+    x1, y1 = min(w, x0 + max(0, cw)), min(h, y0 + max(0, ch))
+    if x1 <= x0 or y1 <= y0:
+        raise click.UsageError("Crop rectangle is empty or outside the image.")
+    return x0, y0, x1, y1
+
+
+def plan_output(
+    cfg: UpscaleConfig,
+    size: tuple[int, int] | None = None,
+    *,
+    source_bits: int | None = None,
+) -> Path:
+    """Decide the output file and check it, before loading a model.
+
+    ``size`` is the source (width, height); without it only the file header is
+    read. Raises ``OutputExists`` for on-exists=skip and ``click.UsageError``
+    when the format cannot hold the result.
+    """
+    from .io_utils import ImageMeta
+    from .io_utils import source_bits as file_bits
+    from .models import effective_model
+
+    src, out = Path(cfg.input), Path(cfg.output)  # type: ignore[arg-type]
+    if size is None:
+        size = probe_image_size(src)
+    if source_bits is None:
+        source_bits = file_bits(src)
+    x0, y0, x1, y1 = crop_box(cfg, *size)
+    scale, tw, th = resolve_scale_and_targets(cfg, x1 - x0, y1 - y0)
+    bits = resolve_output_bit_depth(cfg.bit_depth, ImageMeta(source_bit_depth=source_bits))
+    if bits != 16:
+        try:
+            check_output_format(cfg.format, tw, th)
+        except ValueError as exc:
+            raise click.UsageError(str(exc)) from exc
+    suffix = output_extension(cfg.format, tw, th, bits)
+    if cfg.name_pattern is None:
+        dest = out.with_suffix(suffix)
+        if not cfg.replace_input and dest.exists() and dest.samefile(src):
+            raise click.UsageError(
+                f"Input and output are the same file ({dest.name}). "
+                "Choose another output name, or use --on-exists overwrite to replace it."
+            )
+        return dest
+    resolved = resolve_output_path(
+        out.parent if out.suffix else out,
+        stem=src.stem,
+        scale=scale,
+        model=cfg.algorithm or effective_model(cfg),
+        ext=suffix.lstrip("."),
+        pattern=cfg.name_pattern,
+        width=tw,
+        height=th,
+        final_suffix=suffix,
+    )
+    if resolved is None:
+        raise OutputExists("Output exists and on-exists=skip")
+    return resolved
 
 
 def prepare_job(
@@ -107,20 +180,19 @@ def prepare_job(
         img, alpha, original_mode, image_meta = load_rgba_with_meta(
             cfg.input, prefer_float01=True
         )
+    if cfg.output_dpi:
+        image_meta.info["dpi"] = (cfg.output_dpi, cfg.output_dpi)
     cfg.image_meta = image_meta
     H, W = img.shape[:2]
 
+    out_path = plan_output(
+        cfg, (W, H), source_bits=int(getattr(image_meta, "source_bit_depth", 8) or 8)
+    )
     if cfg.crop is not None:
-        x, y, cw, ch = cfg.crop
-        x = max(0, int(x))
-        y = max(0, int(y))
-        x2 = min(W, x + max(0, int(cw)))
-        y2 = min(H, y + max(0, int(ch)))
-        if x2 <= x or y2 <= y:
-            raise click.UsageError("Crop rectangle is empty or outside the image.")
-        img = img[y:y2, x:x2].copy()
+        x0, y0, x1, y1 = crop_box(cfg, W, H)
+        img = img[y0:y1, x0:x1].copy()
         if alpha is not None:
-            alpha = alpha[y:y2, x:x2].copy()
+            alpha = alpha[y0:y1, x0:x1].copy()
         H, W = img.shape[:2]
 
     scale, target_w, target_h = resolve_scale_and_targets(cfg, W, H)
@@ -130,13 +202,7 @@ def prepare_job(
     filters = cfg.filters if cfg.filters is not None else FilterSettings.model_validate({})
     if on_progress and any_pre_filters(filters):
         on_progress({"type": "pre_filters", "pct": 0.01, "message": "Applying filters…"})
-    # PIL filters expect uint8; round-trip float01 when preserving bit depth.
-    was_float = np.issubdtype(img.dtype, np.floating)
-    if was_float and any_pre_filters(filters):
-        img = apply_pre_filters(to_uint8(img), filters)
-        img = img.astype(np.float32) / 255.0
-    else:
-        img = apply_pre_filters(img, filters)
+    img = apply_pre_filters(img, filters)
     unpadded = img
     content_h, content_w = img.shape[:2]
     # Recompute targets from content after filters (same size).
@@ -165,6 +231,7 @@ def prepare_job(
         filters=filters,
         show=show,
         log=log,
+        out_path=out_path,
     )
 
 
@@ -178,13 +245,18 @@ def apply_strength(
     if strength is None or strength >= 1.0:
         return result
     a = float(np.clip(strength, 0.0, 1.0))
-    plain = lanczos_resize(unpadded, target_w, target_h)
-    out = result.astype(np.float32) * a + plain.astype(np.float32) * (1.0 - a)
-    if np.issubdtype(result.dtype, np.floating) or np.issubdtype(
-        unpadded.dtype, np.floating
-    ):
-        return np.clip(out, 0.0, 1.0).astype(np.float32)
-    return np.clip(out, 0, 255).astype(np.uint8)
+    is_float = np.issubdtype(result.dtype, np.floating)
+    out = np.empty_like(result, dtype=np.float32 if is_float else np.uint8)
+    for y0, y1 in bands(target_h):
+        mix = lanczos_rows(unpadded, target_w, target_h, y0, y1).astype(np.float32)
+        mix *= 1.0 - a
+        mix += result[y0:y1].astype(np.float32) * a
+        if is_float:
+            np.clip(mix, 0.0, 1.0, out=mix)
+        else:
+            np.clip(np.rint(mix, out=mix), 0, 255, out=mix)
+        out[y0:y1] = mix
+    return out
 
 
 def finalize_result(
@@ -192,7 +264,6 @@ def finalize_result(
     result: np.ndarray,
     *,
     on_progress: Callable[[dict], None] | None = None,
-    model_label: str | None = None,
     out_alpha: np.ndarray | None = None,
 ) -> Path:
     """Unwrap seamless → strength → post-filters → exact size → save."""
@@ -215,12 +286,7 @@ def finalize_result(
 
     if on_progress and any_post_filters(prep.filters):
         on_progress({"type": "filters", "pct": 0.97, "message": "Applying filters…"})
-    result_was_float = np.issubdtype(result.dtype, np.floating)
-    if result_was_float and any_post_filters(prep.filters):
-        result = apply_post_filters(to_uint8(result), prep.filters)
-        result = result.astype(np.float32) / 255.0
-    else:
-        result = apply_post_filters(result, prep.filters)
+    result = apply_post_filters(result, prep.filters)
 
     if out_alpha is None:
         out_alpha = prep.alpha
@@ -239,42 +305,21 @@ def finalize_result(
             elif margins is not None:
                 # SR'd to padded output size — use the same margins as RGB.
                 a = unwrap_seamless(a, pad, margins=margins)
-        if a.shape[:2] != result.shape[:2] and a.dtype != np.uint8:
+        if a.shape[:2] != result.shape[:2]:
             a = lanczos_resize(a, result.shape[1], result.shape[0])
-        elif a.shape[:2] != result.shape[:2]:
-            from PIL import Image
-
-            a = np.array(
-                Image.fromarray(a, mode="L").resize(
-                    (result.shape[1], result.shape[0]), Image.Resampling.LANCZOS
-                ),
-                dtype=np.uint8,
-            )
         out_alpha = a
 
     if on_progress:
         on_progress({"type": "writing", "pct": 0.99, "message": "Writing output…"})
 
-    out_path = Path(cfg.output)  # type: ignore[arg-type]
-    label = model_label or cfg.model
-    if cfg.name_pattern is not None:
-        resolved = resolve_output_path(
-            out_path.parent if out_path.suffix else out_path,
-            stem=Path(cfg.input).stem,  # type: ignore[arg-type]
-            scale=prep.scale,
-            model=label,
-            ext=(
-                cfg.format
-                if cfg.format != "auto"
-                else (out_path.suffix.lstrip(".") or "png")
-            ),
-            pattern=cfg.name_pattern,
-            width=result.shape[1],
-            height=result.shape[0],
-        )
-        if resolved is None:
-            raise click.UsageError("Output exists and on-exists=skip")
-        out_path = resolved
+    out_path = prep.out_path
+    if (
+        cfg.name_pattern is not None
+        and cfg.name_pattern.on_exists == OnExists.number
+        and out_path.exists()
+    ):
+        # Another run took the name while this one was working.
+        out_path = plan_output(cfg)
 
     actual_path = save_image(
         result,
@@ -285,9 +330,16 @@ def finalize_result(
         fmt=cfg.format,
         quality=cfg.quality,
         meta=prep.image_meta,
-        bit_depth=getattr(cfg, "bit_depth", 8),
+        bit_depth=cfg.bit_depth,
+        keep_exif=cfg.keep_metadata,
     )
-    export = getattr(cfg, "export_tiles", None)
+    if cfg.keep_metadata:
+        st = Path(cfg.input).stat()  # type: ignore[arg-type]
+        os.utime(actual_path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    if cfg.preview_path is not None:
+        with_alpha = out_alpha if prep.original_mode in ("RGBA", "LA") else None
+        write_preview_array(result, with_alpha, cfg.preview_path, max_edge=4096)
+    export = cfg.export_tiles
     if export:
         kind = str(export).lower()
         if kind == "dzi":
