@@ -6,6 +6,17 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-26
+
+### Changed
+- Half precision is now automatic: on for NVIDIA RTX cards with the RealESRGAN models it was tested on, off otherwise. `--no-half` turns it off; `--half` still forces it on. The Web UI, the HTTP API and the MCP tools follow the same rule when nothing is chosen.
+- Windows desktop build: `build_windows_slim.ps1 -Python PATH` builds from a chosen environment, so the shipped packages can come from the lock file.
+- README: x16 and x32 comparisons, how the tiles work, and a first GPU timing.
+
+### Fixed
+- Half precision is no longer used with SPAN models (`--fast`), HAT or UltraSharpV2, even with `--half` or a `--gpu` preset. HAT and UltraSharpV2 gave ruined pictures with it, SPAN gave wrong pixels on noise and fine patterns.
+- Windows desktop build: the first installer since 0.8.4, with the fixes and security updates made since then.
+
 ## [0.9.1] - 2026-12-23
 
 ### Changed

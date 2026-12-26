@@ -6,13 +6,28 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![tileupscale MCP server](https://glama.ai/mcp/servers/wwylon/tileupscale/badges/score.svg)](https://glama.ai/mcp/servers/wwylon/tileupscale)
 
+**The size you need. Your own GPU, or none. No cloud.**
+
+Up to x32 and beyond · 48 megapixels on a 6 GB card · output to about 200 megapixels · works offline once a model is downloaded
+
 **Local AI image upscaler for photos, art and scans. It is also an MCP server your AI agent can call. No account, no cloud: nothing leaves your machine except the one-time model download.**
 
 [Download](#download) · [Try it in the browser](https://huggingface.co/spaces/wwylon/tileupscale) · [Models](#models) · [Use with AI agents](#use-with-ai-agents) · [Docs](#documentation) · [tileupscale.dev](https://tileupscale.dev/)
 
 ![Detail crops x8: source crop, bicubic, tileupscale](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x8.png)
 
-<sub>Each panel is source crop, then bicubic, then tileupscale, from the SPAN model on a 6 GB GPU. The teal "display x2" is only a nearest-neighbour zoom of the view. More crops (x16, x32): [docs/assets](docs/assets).</sub>
+<sub>Each panel is source crop, then bicubic, then tileupscale, from the SPAN model on a 6 GB GPU. The teal "display x2" is only a nearest-neighbour zoom of the view.</sub>
+
+<details>
+<summary>The same pictures at x16 and x32</summary>
+
+![Detail crops x16: source crop, bicubic, tileupscale](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x16.png)
+
+![Detail crops x32: source crop, bicubic, tileupscale](https://raw.githubusercontent.com/wwylon/tileupscale/main/docs/assets/compare-x32.png)
+
+At these sizes the model invents plausible detail; it cannot recover what the source never held.
+
+</details>
 
 ## Try it online first
 
@@ -27,6 +42,10 @@ It is a demo on shared hardware (ZeroGPU, with a daily GPU-time limit per visito
 - **Works without a GPU:** CPU mode and the fast SPAN model are first-class.
 - **Agent-ready:** an MCP server with `inspect_image`, `estimate_upscale` and background jobs you can poll and cancel.
 - **Private:** no telemetry, no uploads.
+
+## How the tiles work
+
+A large image does not fit in GPU memory at once, so it is cut into tiles that overlap by 32 pixels. Each tile is upscaled alone, and in the overlap one tile fades into the next, so there is no hard edge where they meet. Finished rows go to disk, which keeps memory use low. For big factors the 4x model runs again on its own result, and a last resize lands on the exact size you asked for.
 
 ## Download
 
@@ -82,10 +101,10 @@ More (UltraSharp, ClearReality, Real-ESRGAN variants) in `tileupscale models lis
 |---|---|---|---|
 | Windows 11, Intel Core Ultra 7 155H (22 threads), 64 GB RAM, **CPU only** | `4x-spanx4-ch48` (`--fast`) | 1024 x 683 to 4096 x 2732 (4x) | 65 s |
 | same | `RealESRGAN_x4plus` | 512 x 341 to 2048 x 1364 (4x) | 226 s |
-| NVIDIA RTX 1000 Ada Laptop, 6 GB, any model | | not measured in this release | |
+| NVIDIA RTX 1000 Ada Laptop, 6 GB | `RealESRGAN_x4plus`, half precision (automatic on RTX) | 480 x 360 to 1920 x 1440 (4x) | 2.9 s for the upscale itself (4.8 s in full precision) |
 | macOS (Apple silicon), Linux, AMD GPUs | | not measured | |
 
-Times are wall clock for one command, including start-up and loading the model, on one run each. Do not read them as benchmarks of the model alone. A GPU is much faster; we have not yet published GPU timings.
+CPU times are wall clock for one command, including start-up and loading the model, on one run each. The GPU row was timed inside the program on 2026-12-22, on a shared machine, so the rows are not directly comparable.
 
 Full notes and what has not been measured: [docs/hardware-support.md](docs/hardware-support.md).
 
@@ -167,8 +186,8 @@ execute(UpscaleConfig(input="in.png", output="out.png", scale=4, cpu=True))
 
 ```bash
 uv sync --locked --extra dev --extra server --extra mcp
-uv run ruff check upscale tests
-uv run mypy --follow-imports=silent upscale/schema.py upscale/job_prep.py upscale/config.py upscale/naming.py upscale/api
+uv run ruff check tileupscale upscale tests
+uv run mypy --follow-imports=silent tileupscale
 uv run pytest -q
 uv run python scripts/cpu_smoke.py
 ```

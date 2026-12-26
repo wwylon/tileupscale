@@ -24,7 +24,8 @@ class UpscaleConfig:
     overlap: int = 32
     device: str = "auto"
     cpu: bool = False
-    half: bool = False
+    # None = automatic: on for RTX cards with the models in models.HALF_BY_DEFAULT
+    half: bool | None = None
     weights_dir: Path | None = None
     tiff_compression: str = "lzw"
     quiet: bool = False
@@ -70,3 +71,11 @@ class UpscaleConfig:
 
     def resolved_device_str(self) -> str:
         return "cpu" if self.cpu else self.device
+
+    def resolved_half(self) -> bool:
+        from .models import effective_model, use_half
+
+        blended = bool(self.blend_model) and 0.0 < self.blend < 1.0
+        if self.half is None and (self.algorithm or blended):
+            return False
+        return use_half(self.half, self.resolved_device_str(), effective_model(self))

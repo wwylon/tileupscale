@@ -77,8 +77,8 @@ def settings_to_cli(cfg: UpscaleConfig) -> str:
         parts.append("--draft")
     if cfg.keep_metadata:
         parts.append("--keep-metadata")
-    if cfg.half:
-        parts.append("--half")
+    if cfg.half is not None:
+        parts.append("--half" if cfg.half else "--no-half")
     if cfg.cpu:
         parts.append("--cpu")
     if cfg.fast:
@@ -174,7 +174,11 @@ def _common_options(fn):
             help="Where to run; cuda:1 is the second GPU.",
         ),
         click.option("--cpu", is_flag=True, default=False),
-        click.option("--half", is_flag=True, default=False),
+        click.option(
+            "--half/--no-half",
+            default=None,
+            help="Half precision (fp16) on NVIDIA GPUs. Default: on for RTX cards with RealESRGAN models.",
+        ),
         click.option("--weights-dir", type=click.Path(path_type=Path), default=None),
         click.option(
             "--tiff-compression",
@@ -374,7 +378,7 @@ def _apply_gpu_preset(kw: dict) -> None:
             kw["cpu"] = True
         else:
             kw["device"] = preset.device
-    if preset.half and not kw.get("cpu") and (kw.get("device") or "auto") != "cpu":
+    if preset.half and kw.get("half") is None and not kw.get("cpu") and (kw.get("device") or "auto") != "cpu":
         kw["half"] = True
 
 
@@ -517,7 +521,7 @@ def _cfg_from_opts(input: Path | None, output: Path | None, **kw) -> UpscaleConf
         "tile": kw.pop("tile", "auto"),
         "overlap": kw.pop("overlap", 32),
         "device": device,
-        "half": bool(kw.pop("half", False)),
+        "half": kw.pop("half", None),
         "format": fmt,
         "quality": kw.pop("quality", 90),
         "tiff_compression": kw.pop("tiff_compression", "lzw"),
@@ -774,7 +778,7 @@ def watch_cmd(
 @click.option("--models", required=True, help="Comma-separated model names")
 @click.option("--scale", "-s", type=float, default=4.0, show_default=True)
 @click.option("--device", default="auto")
-@click.option("--half", is_flag=True, default=False)
+@click.option("--half/--no-half", default=None, help="Half precision (fp16) on NVIDIA GPUs.")
 def compare_cmd(
     input: Path,
     output_dir: Path,
@@ -782,7 +786,7 @@ def compare_cmd(
     models: str,
     scale: float,
     device: str,
-    half: bool,
+    half: bool | None,
 ) -> None:
     """Compare models on a crop region."""
     from .compare import compare_models, make_contact_sheet

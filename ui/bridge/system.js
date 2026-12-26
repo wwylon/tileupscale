@@ -80,7 +80,7 @@
       const qs = new URLSearchParams();
       if (s.model && s.model !== "__custom") qs.set("model", s.model);
       if (s.tile && s.tile !== "auto") qs.set("tile", String(s.tile));
-      if (s.half) qs.set("half", "true");
+      if (s.half != null) qs.set("half", String(!!s.half));
       if (s.device && s.device !== "auto") qs.set("device", s.device);
       const sysUrl = API + "/api/system" + (qs.toString() ? "?" + qs.toString() : "");
       const sys = await (await fetch(sysUrl)).json();

@@ -25,6 +25,7 @@ from .models import (
     auto_tile_size,
     effective_model,
     ensure_model,
+    half_is_safe,
     load_model,
     registry_scale,
     resolve_device,
@@ -217,13 +218,14 @@ def _load_torch(
     if cfg.fast and prep.show:
         prep.log(f"Fast mode: using model {model_name}")
     dev = resolve_device(cfg.resolved_device_str())
-    half = cfg.half
+    half = cfg.resolved_half()
     if half and getattr(dev, "type", None) == "cpu":
         warnings.warn("--half is ignored on CPU (fp16 not accelerated there).", stacklevel=2)
         half = False
 
     model_scale = registry_scale(model_name)
     descriptor = None
+    half_refused = False
     if prep.scale > 1.0:
         check_cancel(cfg.cancel_event)
         if prep.show:
@@ -256,6 +258,11 @@ def _load_torch(
         key = (load_model, _file_stamp(model_path), str(dev), half, str(weights_dir),
                cfg.denoise, cfg.blend_model, cfg.blend if cfg.blend_model else None)
         descriptor = _model_cache.get(key, build)
+        half_refused = half and not half_is_safe(descriptor)
+        if half_refused:
+            half = False
+            if prep.show:
+                prep.log(f"Half precision is off: {model_name} is not reliable with it.")
         check_cancel(cfg.cancel_event)
         model_scale = resolve_model_scale(descriptor, fallback=model_scale)
 
@@ -264,6 +271,8 @@ def _load_torch(
     # auto_tile_size) so large models leave room for activations.
     resident = _model_param_bytes(dev) if descriptor is not None else 0
     tile = resolve_tile(cfg.tile, dev, half, model_bytes=resident if resident > 0 else None)
+    if half_refused:  # a GPU preset's tile size assumes half precision
+        tile = min(tile, resolve_tile("auto", dev, False, model_bytes=resident if resident > 0 else None))
     if prep.show and getattr(dev, "type", None) == "cpu":
         from .presets import CPU_NOTE
 

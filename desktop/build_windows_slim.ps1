@@ -11,17 +11,24 @@
 # Models are NOT bundled; first run downloads SPAN .onnx from GitHub Releases
 # into %LOCALAPPDATA%\Upscale\models (or the user places the Release asset there).
 
+#
+# -Python: interpreter to build with (default: py -3). Its installed packages are what ships,
+# so use an environment made from uv.lock; see docs/develop.md.
+
+param([string]$Python = "")
+
 $ErrorActionPreference = "Stop"
+function Invoke-Python { if ($Python) { & $Python @args } else { & py -3 @args } }
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
 Write-Host "== Slim deps ==" -ForegroundColor Cyan
-py -3 -m pip install "onnxruntime>=1.17" "fastapi>=0.110" "uvicorn[standard]" "python-multipart" "pywebview>=5.0" pyinstaller -q
-py -3 -c "import os; os.environ['UPSCALE_BACKEND']='onnx'; import onnxruntime, fastapi, webview; from tileupscale.backends import resolve_backend; assert resolve_backend()=='onnx'; print('slim imports ok', onnxruntime.__version__)"
+if (-not $Python) { py -3 -m pip install "onnxruntime>=1.17" "fastapi>=0.110" "uvicorn[standard]" "python-multipart" "pywebview>=5.0" pyinstaller -q }
+Invoke-Python -c "import os; os.environ['UPSCALE_BACKEND']='onnx'; import onnxruntime, fastapi, webview; from tileupscale.backends import resolve_backend; assert resolve_backend()=='onnx'; import PIL; print('slim imports ok', onnxruntime.__version__, 'pillow', PIL.__version__)"
 
 Write-Host "== PyInstaller slim onedir ==" -ForegroundColor Cyan
 if (Test-Path dist\Upscale) { Remove-Item -Recurse -Force dist\Upscale }
-py -3 -m PyInstaller desktop\upscale-slim.spec --noconfirm --distpath dist --workpath build\pyinstaller-slim
+Invoke-Python -m PyInstaller desktop\upscale-slim.spec --noconfirm --distpath dist --workpath build\pyinstaller-slim
 if (-not (Test-Path "dist\Upscale\Upscale.exe")) {
     throw "PyInstaller did not produce dist\Upscale\Upscale.exe"
 }

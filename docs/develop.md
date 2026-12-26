@@ -114,8 +114,19 @@ py -3 desktop/app.py
 **Release build (slim, no Torch in the bundle):**
 
 ```powershell
-.\desktop\build_windows_slim.ps1
+.\desktop\build_windows_slim.ps1 -Python build\venv-slim\Scripts\python.exe
 ```
+
+The packages of that Python are what ships. Make the environment from `uv.lock`, so the build gets the locked security updates and no PyTorch:
+
+```bash
+uv export --frozen --no-hashes --no-emit-project --extra desktop --extra slim --extra vectorize | grep -vE "^(torch|torchvision|spandrel|nvidia|cuda|triton|sympy|networkx|mpmath)" > build/slim-req.txt
+uv venv --python 3.12 build/venv-slim
+uv pip install --python build/venv-slim/Scripts/python.exe --no-deps -r build/slim-req.txt
+uv pip install --python build/venv-slim/Scripts/python.exe pyinstaller
+```
+
+Without `-Python` it uses `py -3` and whatever is installed there.
 
 Produces `desktop\Output\Upscale-Setup-slim.exe` and/or `Upscale-portable-slim.zip` — target tens–low hundreds of MB, not multi‑GB.  
 Place `*.onnx` in `%LOCALAPPDATA%\Upscale\models` (or export there).  

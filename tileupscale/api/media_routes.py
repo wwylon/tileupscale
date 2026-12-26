@@ -31,7 +31,7 @@ class EstimateBody(BaseModel):
     filters: FilterSettings | None = None
     measured_mp_s: float | None = None
     tile: int | None = None
-    half: bool = False
+    half: bool | None = None
     algorithm: str | None = None
     draft: bool = False
 
@@ -51,7 +51,7 @@ class PreflightBody(BaseModel):
     height: int | None = None
     model: str = "RealESRGAN_x4plus"
     device: str = "auto"
-    half: bool = False
+    half: bool | None = None
     tile: int | None = None
     algorithm: str | None = None
     crop: CropRect | None = None

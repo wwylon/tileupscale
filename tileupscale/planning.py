@@ -63,7 +63,8 @@ def preflight(
     w, h = x1 - x0, y1 - y0
     scale, out_w, out_h = resolve_scale_and_targets(cfg, w, h)
     facts = model_facts(effective_model(cfg))
-    system = system or probe_system(cfg.resolved_device_str(), cfg.half)
+    half = cfg.resolved_half()
+    system = system or probe_system(cfg.resolved_device_str(), half)
     tile = cfg.tile if isinstance(cfg.tile, int) else int(system.auto_tile or 512)
     passes = 0 if cfg.algorithm else planned_passes(scale, facts["scale"], draft=cfg.draft)
     ram_mb, pass_files_mb = work_memory_mb(
@@ -75,7 +76,7 @@ def preflight(
         out_w=out_w,
         out_h=out_h,
         tile=tile,
-        fp16=cfg.half,
+        fp16=half,
         model_bytes=None if cfg.algorithm else facts["bytes"],
         vram_free_mb=None if cfg.algorithm else system.vram_free_mb,
         ram_available_mb=system.ram_available_mb,
@@ -126,7 +127,7 @@ def time_estimate(
     *,
     model: str = "RealESRGAN_x4plus",
     device: str = "auto",
-    half: bool = False,
+    half: bool | None = None,
     tile: int | None = None,
     algorithm: str | None = None,
     filters: FilterSettings | None = None,
@@ -136,8 +137,10 @@ def time_estimate(
     system: SystemInfo | None = None,
 ) -> dict[str, Any]:
     """Honest time range; prefers speeds learned from past jobs on this machine."""
+    from .models import use_half
     from .speed_stats import lookup_measured_mp_s, normalize_device, work_megapixels
 
+    half = bool(half) if algorithm else use_half(half, device, model)
     facts = model_facts(model)
     ready = facts["ready"] if model_ready is None else model_ready
     factor = estimate_time_factor(filters or FilterSettings())

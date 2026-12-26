@@ -78,8 +78,11 @@ Device = Annotated[
     Field(description="auto (default), cuda, mps or cpu. Use cpu to avoid the GPU."),
 ]
 Half = Annotated[
-    bool,
-    Field(description="Use half precision (fp16) on a CUDA GPU: faster and lighter, default off."),
+    bool | None,
+    Field(
+        description="Half precision (fp16) on a CUDA GPU: faster and lighter. "
+        "Leave empty for automatic: on for RTX cards with RealESRGAN models."
+    ),
 ]
 JobId = Annotated[
     str, Field(description="The job_id returned by start_upscale, upscale_image or batch_upscale.")
@@ -139,7 +142,7 @@ def _cfg(
     scale: float | None = 4.0,
     model: str = "RealESRGAN_x4plus",
     device: str = "auto",
-    half: bool = False,
+    half: bool | None = None,
     cpu: bool = False,
     cancel_event: threading.Event | None = None,
     **extra: Any,
@@ -195,7 +198,7 @@ def build_mcp() -> Any:
         ] = 4.0,
         model: Model = "RealESRGAN_x4plus",
         device: Device = "auto",
-        half: Half = False,
+        half: Half = None,
         target_size: TargetSize = None,
     ) -> dict[str, Any]:
         """Upscale one image and wait until the result file is written.
@@ -255,7 +258,7 @@ def build_mcp() -> Any:
         dpi: Dpi = 300,
         model: Model = "RealESRGAN_x4plus",
         device: Device = "auto",
-        half: Half = False,
+        half: Half = None,
     ) -> dict[str, Any]:
         """Start upscaling one image in the background and return a job_id immediately.
 
@@ -346,7 +349,7 @@ def build_mcp() -> Any:
         target_size: TargetSize = None,
         model: Model = "RealESRGAN_x4plus",
         device: Device = "auto",
-        half: Half = False,
+        half: Half = None,
         tile: Annotated[
             int | None,
             Field(description="Tile size in pixels. Leave empty to choose one from the GPU memory."),
@@ -403,7 +406,7 @@ def build_mcp() -> Any:
         scale: Annotated[float, Field(description="Enlargement factor for every image, default 4.")] = 4.0,
         model: Model = "RealESRGAN_x4plus",
         device: Device = "auto",
-        half: Half = False,
+        half: Half = None,
     ) -> dict[str, Any]:
         """Upscale every image in a folder, one after another, and wait until all are done.
 
@@ -474,7 +477,7 @@ def build_mcp() -> Any:
         ],
         scale: Annotated[float, Field(description="Enlargement factor for the crop, default 4.")] = 4.0,
         device: Device = "auto",
-        half: Half = False,
+        half: Half = None,
     ) -> dict[str, Any]:
         """Run several models on one small crop and build a labelled side-by-side contact sheet.
 
@@ -581,7 +584,7 @@ def build_mcp() -> Any:
         return {"name": name, "status": model_status(name, wdir)}
 
     @mcp.tool(annotations=_hint(read_only=True, idempotent=True))
-    def system_info(device: Device = "auto", half: Half = False) -> dict[str, Any]:
+    def system_info(device: Device = "auto", half: Half = None) -> dict[str, Any]:
         """Report this machine's raw compute numbers only, with no judgement.
 
         Prefer doctor: it returns these same numbers (under "system") plus a verdict and advice.
@@ -590,11 +593,11 @@ def build_mcp() -> Any:
         Returns the device in use, GPU name, VRAM total and free, RAM total and available, free disk
         space, the recommended tile size, the models folder and the backend (torch or onnx).
         """
-        info = gather_system_info(device=device, fp16=half)
+        info = gather_system_info(device=device, fp16=bool(half))
         return info.model_dump()
 
     @mcp.tool(annotations=_hint(read_only=True, idempotent=True))
-    def doctor(device: Device = "auto", half: Half = False) -> dict[str, Any]:
+    def doctor(device: Device = "auto", half: Half = None) -> dict[str, Any]:
         """Check whether this machine is ready to upscale and say what to fix.
 
         Read-only. The first tool to call when upscaling is slow, fails, or before a very large
@@ -606,7 +609,7 @@ def build_mcp() -> Any:
         """
         from .system import run_doctor
 
-        return run_doctor(device=device, half=half)
+        return run_doctor(device=device, half=bool(half))
 
     @mcp.tool(annotations=_hint(read_only=True, idempotent=True))
     def get_help(

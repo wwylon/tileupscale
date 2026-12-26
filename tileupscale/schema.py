@@ -153,7 +153,7 @@ class JobSettings(BaseModel):
         return v
     # auto, cpu, mps, cuda, or one GPU by number: cuda:1
     device: str = Field("auto", pattern=r"^(auto|cpu|mps|cuda(:\d{1,2})?)$")
-    half: bool = False
+    half: bool | None = None  # None = automatic, see models.use_half
     format: Literal[
         "auto",
         "png",

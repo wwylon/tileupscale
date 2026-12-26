@@ -311,7 +311,8 @@ def record_cfg_run(cfg: Any, seconds: float) -> dict[str, Any] | None:
             height=cfg.height,
         )
         model = effective_model(cfg)
-        info = gather_system_info(device=cfg.resolved_device_str(), fp16=cfg.half)
+        half = cfg.resolved_half()
+        info = gather_system_info(device=cfg.resolved_device_str(), fp16=half)
         return record_from_job(
             model=model,
             device=normalize_device(info.device or cfg.resolved_device_str()),
@@ -319,7 +320,7 @@ def record_cfg_run(cfg: Any, seconds: float) -> dict[str, Any] | None:
             src_w=src_w,
             src_h=src_h,
             scale=float(scale),
-            half=bool(cfg.half),
+            half=half,
             algorithm=cfg.algorithm,
             model_scale=registry_scale(model),
             draft=cfg.draft,

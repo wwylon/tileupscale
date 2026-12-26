@@ -15,6 +15,7 @@ Locale: shell opens `/{UPSCALE_LANG|system}/` (default `en`). Override with `$en
 
 - [ ] `.\desktop\build_windows_slim.ps1`
 - [ ] `dist\Upscale\` has **no** `torch*.dll`
+- [ ] `py -3 scripts/check_desktop.py` passes (pages, model download, every TIFF kind)
 - [ ] Onedir size well under ~400 MB (ideally &lt; 150 MB)
 - [ ] `Upscale-Setup-slim.exe` or portable zip installs/runs without Python
 - [ ] First upscale (or Models → Download now) fetches `4x-spanx4-ch48.onnx` from GitHub Releases into `%LOCALAPPDATA%\Upscale\models` (or place the Release asset there manually)

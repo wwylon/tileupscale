@@ -215,7 +215,7 @@
           scale:
             typeof comp.curScale === "function" ? comp.curScale() : s.scale || 4,
           device: s.device || "auto",
-          half: !!s.half,
+          half: s.half == null ? null : !!s.half,
         })
       );
       const placeholder = [

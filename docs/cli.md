@@ -42,6 +42,6 @@ tileupscale doctor [--json] [--cpu]       # device, memory, disk, models, advice
 | `--resume` | off | Save progress in a hidden folder next to the output. Run the same command again after a crash or Ctrl+C to continue; the folder is removed when the image is done. Needs disk space for every pass |
 | `--low-priority` | off | Run below normal priority, so the computer stays responsive |
 | `--recursive`, `-r` | off | `batch` only: include subfolders and keep their layout |
-| `--half` | off | fp16 CUDA |
+| `--half` / `--no-half` | automatic | Half precision (fp16) on NVIDIA GPUs. Automatic: on for RTX cards with RealESRGAN models, off otherwise |
 
 `watch` polls `INPUT_DIR` for new images (same formats as `batch`), skips outputs that already exist, and exits cleanly on Ctrl+C. `--once` processes the current set and exits (tests / cron).

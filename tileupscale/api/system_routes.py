@@ -40,10 +40,14 @@ def api_algorithms_list() -> dict[str, Any]:
 @router.get("/api/system")
 def api_system(
     device: str = "auto",
-    half: bool = False,
+    half: bool | None = None,
     model: str | None = None,
     tile: int | None = None,
 ) -> dict[str, Any]:
+    from tileupscale.models import HALF_BY_DEFAULT, use_half
+
+    auto_half = sorted(m for m in HALF_BY_DEFAULT if use_half(None, device, m))
+    half = use_half(half, device, model or "")
     info = gather_system_info(device=device, fp16=half)
     payload = info.model_dump()
     # Optional preflight VRAM fit for a chosen model + tile
@@ -63,6 +67,7 @@ def api_system(
         fp16=half,
     )
     payload["vram_fit_tile"] = int(use_tile)
+    payload["auto_half_models"] = auto_half  # models that use half precision unless told otherwise
     return payload
 
 @router.get("/api/about")

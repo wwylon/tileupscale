@@ -121,7 +121,7 @@
       blend_model: null,
       blend: 0.5,
       device: s.device || "auto",
-      half: !!s.half,
+      half: s.half == null ? null : !!s.half, // null = automatic
       tile: s.tile === "auto" ? "auto" : +s.tile || "auto",
       overlap: +s.overlap || 32,
       filters: {

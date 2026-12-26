@@ -166,6 +166,40 @@ def resolve_device(requested: str):
     return torch.device("cpu")
 
 
+# Models that ran clearly faster in half precision with no visible change: scripts/bench_half.py,
+# results in plan/optimization_log.md.
+HALF_BY_DEFAULT = frozenset(
+    {
+        "RealESRGAN_x4plus",
+        "RealESRGAN_x4plus_anime_6B",
+        "RealESRNet_x4plus",
+        "4x-UltraSharp",
+        "realesr-general-x4v3",
+        "realesr-animevideov3",
+    }
+)
+
+
+def use_half(half: bool | None, device: str, model: str) -> bool:
+    """Half precision for this job: an explicit choice wins, None decides by card and model.
+
+    Automatic only on RTX cards: GTX 16xx cards are known to return black images in half precision.
+    """
+    if half is not None:
+        return bool(half)
+    if model not in HALF_BY_DEFAULT or not (device == "auto" or device.startswith("cuda")):
+        return False
+    try:
+        import torch
+
+        if not torch.cuda.is_available():
+            return False
+        index = int(device.partition(":")[2] or torch.cuda.current_device())
+        return "RTX" in torch.cuda.get_device_name(index)
+    except (ImportError, AssertionError, RuntimeError, ValueError):
+        return False
+
+
 def load_user_registry(weights_dir: Path = DEFAULT_WEIGHTS_DIR) -> dict[str, dict]:
     """Load external models from models/registry.json."""
     path = weights_dir / "registry.json"
@@ -523,8 +557,23 @@ def ensure_model(name: str, weights_dir: Path = DEFAULT_WEIGHTS_DIR) -> Path:
     return dest
 
 
+def half_is_safe(descriptor: Any) -> bool:
+    """Whether a loaded model gives correct results in half precision.
+
+    SPAN overflows on harsh patterns (wrong pixels up to 255 levels off) and gains no speed, although
+    spandrel lists it as fine; measured with scripts/bench_half.py, 2026-12-26. HAT and DAT give
+    ruined pictures; spandrel lists them as not supporting it.
+    """
+    if getattr(getattr(descriptor, "architecture", None), "id", None) == "SPAN":
+        return False
+    return bool(getattr(descriptor, "supports_half", True))
+
+
 def load_model(model_path: Path, device, fp16: bool):
-    """Load a model via spandrel; returns an ImageModelDescriptor."""
+    """Load a model via spandrel; returns an ImageModelDescriptor.
+
+    ``fp16`` is a wish: the weights stay in full precision when ``half_is_safe`` says no.
+    """
     try:
         import spandrel
     except ImportError as exc:
@@ -532,7 +581,7 @@ def load_model(model_path: Path, device, fp16: bool):
 
     descriptor = spandrel.ModelLoader(device=device).load_from_file(str(model_path))
     descriptor.model.eval()
-    if fp16 and getattr(device, "type", None) == "cuda":
+    if fp16 and getattr(device, "type", None) == "cuda" and half_is_safe(descriptor):
         descriptor.model.half()
     return descriptor
 

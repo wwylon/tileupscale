@@ -43,7 +43,7 @@ def estimate_config(cfg: UpscaleConfig) -> dict[str, Any]:
     src = Path(cfg.input)  # type: ignore[arg-type]
     src_w, src_h = image_size(src)
     model = effective_model(cfg)
-    system = probe_system(cfg.resolved_device_str(), cfg.half)
+    system = probe_system(cfg.resolved_device_str(), cfg.resolved_half())
     try:
         x0, y0, x1, y1 = crop_box(cfg, src_w, src_h)
         pre = preflight(
@@ -56,7 +56,7 @@ def estimate_config(cfg: UpscaleConfig) -> dict[str, Any]:
         y1 - y0,
         pre["scale"],
         model=model,
-        half=cfg.half,
+        half=cfg.resolved_half(),
         tile=pre["tile"],
         algorithm=cfg.algorithm,
         filters=cfg.filters,

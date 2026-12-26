@@ -60,7 +60,7 @@ def test_list_presets_exposes_gpus():
 def _fold(**kw):
     from tileupscale.cli import _apply_gpu_preset
 
-    base = {"tile": "auto", "device": "auto", "cpu": False, "half": False}
+    base = {"tile": "auto", "device": "auto", "cpu": False, "half": None}
     base.update(kw)
     _apply_gpu_preset(base)
     return base
@@ -75,12 +75,12 @@ def test_cli_gpu_sets_tile_device_half():
 
 def test_cli_explicit_tile_and_device_win():
     kw = _fold(gpu="8gb", tile="256", device="cpu")
-    assert kw["tile"] == "256" and kw["device"] == "cpu" and kw["half"] is False
+    assert kw["tile"] == "256" and kw["device"] == "cpu" and kw["half"] is None
 
 
 def test_cli_cpu_preset():
     kw = _fold(gpu="cpu")
-    assert kw["cpu"] is True and kw["half"] is False and kw["tile"] == 256
+    assert kw["cpu"] is True and kw["half"] is None and kw["tile"] == 256
 
 
 def test_cli_bad_preset_is_usage_error():

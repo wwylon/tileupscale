@@ -90,7 +90,7 @@ class CompareBody(BaseModel):
     crop: dict[str, int]
     scale: float = Field(4.0, gt=0, le=16)
     device: str = "auto"
-    half: bool = False
+    half: bool | None = None
 
 
 @dataclass
@@ -113,7 +113,7 @@ def _compare_worker(
     crop: Any,
     scale: float,
     device: str,
-    half: bool,
+    half: bool | None,
 ) -> None:
     from tileupscale.compare import compare_variants
     from tileupscale.engine import release_models

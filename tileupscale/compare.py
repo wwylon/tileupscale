@@ -104,7 +104,7 @@ def compare_variants(
     crop: CropRect | tuple[int, int, int, int],
     scale: float = 4.0,
     device: str = "auto",
-    half: bool = False,
+    half: bool | None = None,
     progress: Callable[[str, float], None] | None = None,
     cancel_event: Any | None = None,
 ) -> list[dict]:
@@ -241,7 +241,7 @@ def compare_models(
     crop: CropRect | tuple[int, int, int, int],
     scale: float = 4.0,
     device: str = "auto",
-    half: bool = False,
+    half: bool | None = None,
     progress: Callable[[str, float], None] | None = None,
 ) -> list[dict]:
     """Back-compat wrapper: neural models only."""
