@@ -517,7 +517,7 @@
   "simple.chosen": "已为你选择：{auto}。",
   "simple.file_meta": "{name} · {dims} px{zoom}",
   "simple.hero": "把小图变大。",
-  "simple.hero_sub": "将图片拖放到此处。选择图片类型和想要的大小。任何内容都不会离开你的电脑。",
+  "simple.hero_sub": "将图片拖放到此处。选择图片类型和想要的大小。图片始终保留在你的电脑上。",
   "simple.hint_done": "拖动进行对比。滚动缩放，Shift+拖动平移。",
   "simple.hint_idle": "《滚动缩放，Shift+拖动平移》",
   "simple.old_note": "有噪点、色块或模糊",

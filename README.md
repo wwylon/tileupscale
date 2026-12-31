@@ -10,7 +10,7 @@
 
 Up to x32 and beyond · 48 megapixels on a 6 GB card · output to about 200 megapixels · works offline once a model is downloaded
 
-**Local AI image upscaler for photos, art and scans. It is also an MCP server your AI agent can call. No account, no cloud: nothing leaves your machine except the one-time model download.**
+**Local AI image upscaler for photos, art and scans. It is also an MCP server your AI agent can call. No account, no cloud: your pictures never leave your machine.**
 
 [Download](#download) · [Try it in the browser](https://huggingface.co/spaces/wwylon/tileupscale) · [Models](#models) · [Use with AI agents](#use-with-ai-agents) · [Docs](#documentation) · [tileupscale.dev](https://tileupscale.dev/)
 
@@ -41,7 +41,7 @@ It is a demo on shared hardware (ZeroGPU, with a daily GPU-time limit per visito
 - **Exact sizes:** `--scale 3.5`, `--target-size 8000`, or a print size such as `60x90cm` at 300 dpi. Output up to about 200 megapixels, BigTIFF when needed.
 - **Works without a GPU:** CPU mode and the fast SPAN model are first-class.
 - **Agent-ready:** an MCP server with `inspect_image`, `estimate_upscale` and background jobs you can poll and cancel.
-- **Private:** no telemetry, no uploads.
+- **Private:** no telemetry, no uploads. It goes online only to download models and, when you ask, to check for updates. The Windows desktop app draws its window with Microsoft Edge WebView2, which contacts Microsoft on its own for settings and updates; for a run without that, use the CLI, or `tileupscale serve` with your own browser.
 
 ## How the tiles work
 

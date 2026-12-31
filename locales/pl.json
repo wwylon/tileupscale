@@ -517,7 +517,7 @@
   "simple.chosen": "Wybrane dla Ciebie: {auto}.",
   "simple.file_meta": "{name} · {dims} px{zoom}",
   "simple.hero": "Powiększ mały obraz.",
-  "simple.hero_sub": "Upuść tutaj obraz. Wybierz, co przedstawia i jak duży ma być. Nic nie opuszcza twojego komputera.",
+  "simple.hero_sub": "Upuść tutaj obraz. Wybierz, co przedstawia i jak duży ma być. Twój obraz zostaje na twoim komputerze.",
   "simple.hint_done": "Przeciągnij, aby porównać. Przewijaj, by powiększać; Shift+przeciąganie przesuwa.",
   "simple.hint_idle": "Przewijaj, by powiększać; Shift+przeciąganie przesuwa.",
   "simple.old_note": "Zaszumione, blokowe lub rozmyte",

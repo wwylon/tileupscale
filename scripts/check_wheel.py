@@ -8,6 +8,8 @@ from pathlib import Path
 REQUIRED = (
     "ui/index.html",
     "ui/simple.html",
+    "ui/fonts/fonts.css",
+    "ui/fonts/geist-latin-wght-normal.woff2",
     "ui/bridge/core.js",
     "ui/bridge/run.js",
     "ui/bridge/panel.js",

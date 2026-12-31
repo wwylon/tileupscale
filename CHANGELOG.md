@@ -6,6 +6,14 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-31
+
+### Fixed
+- Privacy: the web UI, the desktop app and the website no longer load fonts from Google; the fonts ship with tileupscale.
+
+### Changed
+- The privacy wording is exact now: your pictures stay on your computer, and the app goes online only for model downloads and an update check you start. The README says that the Windows app window (Microsoft Edge WebView2) contacts Microsoft on its own.
+
 ## [0.9.2] - 2026-12-26
 
 ### Changed

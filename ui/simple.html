@@ -25,7 +25,7 @@
       <sc-if value="{{ noFile }}" hint-placeholder-val="{{ true }}">
         <div onClick="{{ pick }}" onDragOver="{{ onOver }}" onDrop="{{ onDrop }}" style="flex:1;min-height:420px;margin:24px;border:1.5px dashed color-mix(in srgb, var(--color-text) 30%, transparent);border-radius:var(--radius-lg);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:20px;padding:40px;cursor:pointer">
           <div style="font-family:var(--font-heading);font-weight:800;font-size:clamp(32px,5vw,56px);letter-spacing:-0.02em;line-height:1.02" data-i18n="simple.hero">Make a small image big.</div>
-          <div style="font-size:15px;max-width:420px;line-height:1.5" data-i18n="simple.hero_sub">Drop a picture here. Pick what it is and how big you want it. Nothing leaves your computer.</div>
+          <div style="font-size:15px;max-width:420px;line-height:1.5" data-i18n="simple.hero_sub">Drop a picture here. Pick what it is and how big you want it. Your picture stays on your computer.</div>
           <button class="btn btn-primary" style="min-width:200px" onClick="{{ pick }}" data-i18n="simple.choose">Choose a picture →</button>
         </div>
       </sc-if>

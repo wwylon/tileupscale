@@ -517,7 +517,7 @@
   "simple.chosen": "XXXXXX XXX XXX: {auto}.",
   "simple.file_meta": "{name} · {dims} XX{zoom}",
   "simple.hero": "XXXX X XXXXX XXXXX XXX.",
-  "simple.hero_sub": "XXXX X XXXXXXX XXXX. XXXX XXXX XX XX XXX XXX XXX XXX XXXX XX. XXXXXXX XXXXXX XXXX XXXXXXXX.",
+  "simple.hero_sub": "XXXX X XXXXXXX XXXX. XXXX XXXX XX XX XXX XXX XXX XXX XXXX XX. XXXX XXXXXXX XXXXX XX XXXX XXXXXXXX.",
   "simple.hint_done": "XXXX XX XXXXXXX. XXXXXX XX XXXX, XXXXX-XXXX XX XXX.",
   "simple.hint_idle": "XXXXXX XX XXXX, XXXXX-XXXX XX XXX.",
   "simple.old_note": "XXXXX, XXXXXX XX XXXXXX",

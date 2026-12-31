@@ -3,4 +3,6 @@ Third-party notices
 
 Third-party model weights (Real-ESRGAN, HAT, SPAN, and community checkpoints)
 remain under their own licenses. Review each model's license before redistribution.
+The Geist and Geist Mono fonts (ui/fonts, site/fonts) are licensed under the SIL Open Font
+License 1.1; see OFL.txt next to them.
 OpenCV, ONNX Runtime, PyTorch, and other dependencies use their respective licenses.

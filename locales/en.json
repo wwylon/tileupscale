@@ -517,7 +517,7 @@
   "simple.chosen": "Chosen for you: {auto}.",
   "simple.file_meta": "{name} · {dims} px{zoom}",
   "simple.hero": "Make a small image big.",
-  "simple.hero_sub": "Drop a picture here. Pick what it is and how big you want it. Nothing leaves your computer.",
+  "simple.hero_sub": "Drop a picture here. Pick what it is and how big you want it. Your picture stays on your computer.",
   "simple.hint_done": "Drag to compare. Scroll to zoom, Shift-drag to pan.",
   "simple.hint_idle": "Scroll to zoom, Shift-drag to pan.",
   "simple.old_note": "Noisy, blocky or blurry",
